@@ -5,6 +5,7 @@ import { SITE } from '../../site.config';
 import { IconComponent } from '../components/icon.component';
 import { NannyLogoComponent } from '../components/nanny-logo.component';
 import { SCREENSHOTS } from './screenshots';
+import { storeLinks } from './stores';
 
 const COMPONENT_COUNT = componentGroups.reduce((sum, g) => sum + g.components.length, 0);
 
@@ -34,6 +35,18 @@ const COMPONENT_COUNT = componentGroups.reduce((sum, g) => sum + g.components.le
               <kn-icon name="arrowRight" />
             </a>
           </div>
+          @if (vm.stores.length > 0) {
+            <ul class="stores" aria-label="Get the app">
+              @for (store of vm.stores; track store.label) {
+                <li>
+                  <a class="btn btn-ghost" [href]="store.url" rel="noopener">
+                    {{ store.label }}
+                    <kn-icon name="external" />
+                  </a>
+                </li>
+              }
+            </ul>
+          }
           <ul class="facts" aria-label="At a glance">
             <li>
               <strong>{{ vm.count }}</strong> components recognised
@@ -78,5 +91,6 @@ export class HeroComponent {
     licence: SITE.licence,
     count: COMPONENT_COUNT,
     phone: SCREENSHOTS.heroPhone,
+    stores: storeLinks(),
   };
 }

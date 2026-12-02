@@ -22,7 +22,19 @@ export const SITE = {
     demo: 'docker run --rm -p 8080:8080 -e DEMO=broken ghcr.io/kubernanny/agent',
   },
   ogImage: '/og.png',
+  /**
+   * Store pages of the native apps. Empty until the app is live there: the
+   * hero shows a store button and the FAQ links it only once its URL is set.
+   * TODO(launch): fill in on the day of each store's release.
+   */
+  stores: { appStore: '', googlePlay: '' } as StoreUrls,
 } as const;
+
+/** Store page URLs of the native apps; an empty string means "not live yet". */
+export interface StoreUrls {
+  appStore: string;
+  googlePlay: string;
+}
 
 /**
  * Impressum (§ 5 DDG) and controller for the privacy notice (Art. 13 GDPR).
