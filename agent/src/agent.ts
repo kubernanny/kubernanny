@@ -80,7 +80,7 @@ export class Agent {
   readonly rollbacks: RollbackService;
   /** The problem history and the own CPU and memory record in the ConfigMap `kubernanny-history`. */
   readonly history: HistoryStore;
-  /** Restore check prototype (docs/backup-check/), off unless BACKUP_CHECK=on; never in the demo. */
+  /** Restore check prototype (agent/src/backup-check/README.md), off unless BACKUP_CHECK=on; never in the demo. */
   readonly backupCheck: BackupCheckService | null;
   /** Which pod is in charge during a rolling update (POD_NAME set: a Lease; else always this one). */
   readonly leader: Leader;

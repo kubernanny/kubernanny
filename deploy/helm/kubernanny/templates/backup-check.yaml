@@ -9,7 +9,7 @@
 {{- end }}
 {{- end }}
 {{- if .Values.backupCheck.createNamespace }}
-# The sandbox of the restore check (prototype, docs/backup-check/).
+# The sandbox of the restore check (prototype, agent/src/backup-check/README.md).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -20,8 +20,9 @@ metadata:
 ---
 {{- end }}
 # Everything the restore check may change, and only here: recovery clusters
-# and verify jobs it creates and deletes, their pods and volumes it lists to
-# prove they are gone, the verify pod's log, and its status ConfigMap.
+# and catalog/verify jobs it creates and deletes, their pods and volumes it
+# lists to prove they are gone, the jobs' logs, the ObjectStores it reads the
+# destination of (plugin sources), and its status ConfigMap.
 # No Secrets: the verify pod gets the superuser password from the kubelet.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -37,6 +38,9 @@ rules:
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [get, list, create, delete]
+  - apiGroups: [barmancloud.cnpg.io]
+    resources: [objectstores]
+    verbs: [get]
   - apiGroups: [""]
     resources: [pods, persistentvolumeclaims]
     verbs: [list]

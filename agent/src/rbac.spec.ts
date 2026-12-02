@@ -20,7 +20,9 @@ function calledResources(): Set<string> {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) {
-        if (name !== 'demo') {
+        // backup-check (prototype, off by default) gets its own Role in its sandbox namespace from
+        // templates/backup-check.yaml; install.yaml has no restore check. Checked by its own test below.
+        if (name !== 'demo' && name !== 'backup-check') {
           walk(path);
         }
       } else if (name.endsWith('.ts') && !name.endsWith('.spec.ts')) {
@@ -291,3 +293,23 @@ describe('RBAC of the install manifest', () => {
     }
   });
 });
+
+describe('restore check prototype (backup-check)', () => {
+  it('is granted everything it calls by its own Role in the sandbox, and nothing cluster-wide', () => {
+    const dir = join(__dirname, 'backup-check');
+    const code = readdirSync(dir)
+      .filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'))
+      .map((f) => readFileSync(join(dir, f), 'utf8'))
+      .join('\n');
+    const template = readFileSync(join(__dirname, '../../deploy/helm/kubernanny/templates/backup-check.yaml'), 'utf8');
+    expect(template).toContain('kind: Role\n');
+    expect(template).not.toContain('ClusterRole');
+    for (const resource of ['clusters', 'jobs', 'objectstores', 'pods, persistentvolumeclaims', 'pods/log', 'configmaps']) {
+      expect(template).toContain(`resources: [${resource}]`);
+    }
+    for (const path of ['/clusters', '/jobs', '/objectstores/', '/pods', '/persistentvolumeclaims', '/log?', '/configmaps']) {
+      expect(code).toContain(path);
+    }
+  });
+});
+

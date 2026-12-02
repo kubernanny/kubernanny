@@ -102,28 +102,47 @@ logs:
   # uid (or name) of Grafana's Loki data source for those links.
   grafanaLokiDatasource: loki
 
-# Restore check (PROTOTYPE, off): restores a CloudNativePG backup into a
-# sandbox namespace on a schedule, checks that the database starts and holds
-# tables, and deletes everything again. docs/backup-check/ (not on the
-# website). The agent gets write access ONLY in the sandbox namespace; it
-# never reads Secrets: put an ObjectStore (barman-cloud plugin) with READ-ONLY
-# credentials for each target into the sandbox yourself.
+# Backup check (PROTOTYPE, off): for each target, a cheap catalog check (a
+# job lists the backups in the object store: are they there, how old, does
+# CNPG's status agree) and a real restore into a sandbox namespace (does the
+# database start, does it hold tables), each on its own schedule. The agent
+# gets write access ONLY in the sandbox namespace and never reads Secrets:
+# put READ-ONLY object store credentials for each target into the sandbox
+# yourself (a Secret, or for plugin sources an ObjectStore with its Secret).
+# Docs: agent/src/backup-check/README.md.
 backupCheck:
   enabled: false
   # Created by the chart unless createNamespace is false. Must not hold anything else.
   namespace: kubernanny-restore-test
   createNamespace: true
-  # - namespace: shop            # the source Cluster (only read)
-  #   cluster: shop-db
-  #   objectStore: shop-store    # ObjectStore in the sandbox namespace
-  #   serverName: shop-db        # optional, default: from the source's plugin or its name
-  #   storageSize: 5Gi           # optional, default: the source's
-  #   freshness:                 # optional: newest timestamp in the restored data
-  #     database: shop
-  #     sql: select max(created_at) from orders
-  targets: []
-  intervalHours: 168
+  # Default time limit of one restore, minutes.
   timeoutMinutes: 60
+  # Image with barman-cloud for plugin (ObjectStore) sources. In-tree sources
+  # (spec.backup.barmanObjectStore) use their own PostgreSQL image instead.
+  barmanImage: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0
+  targets: []
+  # - namespace: default             # the source Cluster (only read, never changed)
+  #   cluster: pantrist-api-pg
+  #   # in-tree source: Secret in the sandbox with the same keys as the source's
+  #   credentialsSecret: pantrist-backup-readonly
+  #   # plugin source instead: an ObjectStore in the sandbox
+  #   # objectStore: shop-store
+  #   catalog:                       # false switches it off
+  #     intervalHours: 24
+  #   restore:                       # false switches it off
+  #     intervalHours: 168
+  #     timeoutMinutes: 90
+  #     storageClass: local-path     # default: the source's
+  #     maxSizeGi: 100               # skip (and say so) above this
+  #     recoverTo: latest            # or backup-end: faster, leaves the WAL archive untested
+  #     resources:                   # default: requests 100m / 512Mi, limit 2Gi
+  #       limits: { memory: 4Gi }
+  #   window: "10:00-14:00"          # local time (timezone above); default: any time
+  #   image: ghcr.io/...             # default: the source's imageName
+  #   imagePullSecrets: [ghcr-login-secret]   # must exist in the sandbox; default: the source's
+  #   freshness:                     # optional: newest timestamp in the restored data
+  #     database: pantrist-api
+  #     sql: select max(created_at) from offer
 
 checks:
   intervalSeconds: 60
