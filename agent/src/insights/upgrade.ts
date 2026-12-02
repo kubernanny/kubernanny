@@ -196,8 +196,8 @@ export function upgradeCheck(
       : { id: 'capacity', status: 'ok', title: t('upgrade.capacity.title'), detail: t('upgrade.capacity.ok') },
   );
 
-  // 7b. Replicated storage healthy, with room for the replicas of a draining node (Longhorn, Rook-Ceph).
-  const storage = open.filter((i) => /^(longhorn|rook-ceph|ceph)\//.test(i.id));
+  // 7b. Replicated storage healthy (its backups count under 9), with room for the replicas of a draining node (Longhorn, Rook-Ceph).
+  const storage = open.filter((i) => /^(longhorn|rook-ceph|ceph)\/(?!backup\/)/.test(i.id));
   items.push(
     storage.length > 0
       ? {
