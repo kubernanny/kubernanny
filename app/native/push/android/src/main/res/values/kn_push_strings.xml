@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="kn_push_channel">Cluster status</string>
+    <string name="kn_live_channel">Open problems (live)</string>
+    <string name="kn_live_open">Open in Kubernanny</string>
+    <plurals name="kn_live_outages">
+        <item quantity="one">%d outage</item>
+        <item quantity="other">%d outages</item>
+    </plurals>
+    <plurals name="kn_live_warnings">
+        <item quantity="one">%d warning</item>
+        <item quantity="other">%d warnings</item>
+    </plurals>
 </resources>

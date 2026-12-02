@@ -223,7 +223,8 @@ const CHANNELS = ['ntfy', 'Discord', 'Slack', 'Gotify', 'JSON webhook'];
             it turns critical, and once more when it is resolved. Straight to the app as a native push, sealed for your
             device so neither the relay nor Google can read it, and the home-screen widget updates with it, or asks the
             agent itself every 15 to 60 minutes if you switch that on. If the agent or the whole cluster goes silent,
-            the relay sends the warning it holds sealed for your phone. Or to your own channels:
+            the relay sends the warning it holds sealed for your phone. While a problem is open, a live notification can
+            stay with a running clock: a Live Update on Android 16. Or to your own channels:
           </p>
           <ul class="channels" aria-label="Channels">
             @for (c of vm.channels; track c) {

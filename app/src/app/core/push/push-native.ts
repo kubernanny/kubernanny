@@ -3,6 +3,10 @@ import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core
 
 export type PushPlatform = 'ios' | 'android';
 
+/** The live notification: none, only while an outage is open, or for every open problem. */
+export type LiveMode = 'off' | 'outages' | 'all';
+export const LIVE_MODES: readonly LiveMode[] = ['off', 'outages', 'all'];
+
 /** What this build can do: push needs the iOS or Android app built with the Firebase config files. */
 export interface NativePushStatus {
   available: boolean;
@@ -33,6 +37,9 @@ interface KubernannyPushPlugin {
   setMarker(options: { marker: string }): Promise<void>;
   /** Forgets the marker: pushes are shown without it from then on (the setting is off). */
   removeMarker(): Promise<void>;
+  /** Android: the live notification of open problems on this phone (LiveNotification.java); "off" by default. */
+  getLiveMode(): Promise<{ mode: LiveMode }>;
+  setLiveMode(options: { mode: LiveMode }): Promise<{ mode: LiveMode }>;
   /** iOS: a tap on a push, with the key id it carried (Android opens kubernanny://cluster?id=… instead). */
   addListener(
     event: 'pushTapped',
@@ -106,5 +113,19 @@ export class PushNative {
       return;
     }
     void native.addListener('pushTapped', (tap) => listener(tap?.kid)).catch(() => undefined);
+  }
+
+  /** Null where the build has no live notification (iOS for now, the web, older builds). */
+  async liveMode(): Promise<LiveMode | null> {
+    try {
+      const { mode } = await native.getLiveMode();
+      return LIVE_MODES.includes(mode) ? mode : 'off';
+    } catch {
+      return null;
+    }
+  }
+
+  async setLiveMode(mode: LiveMode): Promise<LiveMode> {
+    return (await native.setLiveMode({ mode })).mode;
   }
 }

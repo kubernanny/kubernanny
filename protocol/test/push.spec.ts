@@ -230,6 +230,9 @@ describe('push content', () => {
       expect(decoded.t).toBe('a');
     }
     expect(decodePushStatus({ l: 'green', c: 0, n: 0, a: null })).toEqual({ l: 'green', c: 0, n: 0, a: null });
+    // `f`: since when the oldest problem is open, for the live notification; optional, malformed drops the whole status.
+    expect(decodePushStatus({ l: 'red', c: 1, n: 0, a: 5, f: 4 })).toEqual({ l: 'red', c: 1, n: 0, a: 5, f: 4 });
+    expect(decodePushStatus({ l: 'red', c: 1, n: 0, a: 5, f: 'soon' })).toBeNull();
   });
 
   it('leaves the status out rather than fail when the title takes the room', () => {

@@ -231,7 +231,7 @@ export const PUSH_STATUS_TITLE = 120;
 
 /**
  * The cluster's state in a push, counted like the app's headline (silenced
- * issues and hints left out). Keys in this order: `l, c, n, a, i`.
+ * issues and hints left out). Keys in this order: `l, c, n, a, f, i`.
  */
 export interface PushStatus {
   /** The light. */
@@ -242,6 +242,12 @@ export interface PushStatus {
   n: number;
   /** The agent's last check (ms since the epoch), null before the first run. */
   a: number | null;
+  /**
+   * Since when the oldest counted problem is open (ms since the epoch), absent
+   * when none is. The phone's live notification counts up from it
+   * (docs/NOTIFICATIONS.md, "Live notification"). Agents before it leave it out.
+   */
+  f?: number;
   /** The worst problems first (`s`: `c` outage, `w` warning), in the agent's language; absent with `detail: minimal`. */
   i?: { s: 'c' | 'w'; t: string }[];
 }
@@ -318,6 +324,12 @@ export function decodePushStatus(value: unknown): PushStatus | null {
     return null;
   }
   const status: PushStatus = { l: w['l'] as PushLight, c: w['c'], n: w['n'], a: w['a'] as number | null };
+  if (w['f'] !== undefined) {
+    if (typeof w['f'] !== 'number' || !Number.isFinite(w['f']) || w['f'] < 0) {
+      return null;
+    }
+    status.f = w['f'];
+  }
   if (w['i'] !== undefined) {
     const items = w['i'];
     if (
