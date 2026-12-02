@@ -304,12 +304,26 @@ describe('restore check prototype (backup-check)', () => {
     const template = readFileSync(join(__dirname, '../../deploy/helm/kubernanny/templates/backup-check.yaml'), 'utf8');
     expect(template).toContain('kind: Role\n');
     expect(template).not.toContain('ClusterRole');
-    for (const resource of ['clusters', 'jobs', 'objectstores', 'pods, persistentvolumeclaims', 'pods/log', 'configmaps']) {
+    for (const resource of [
+      'clusters',
+      'jobs',
+      'objectstores',
+      'pods, persistentvolumeclaims',
+      'pods/log',
+      'configmaps',
+    ]) {
       expect(template).toContain(`resources: [${resource}]`);
     }
-    for (const path of ['/clusters', '/jobs', '/objectstores/', '/pods', '/persistentvolumeclaims', '/log?', '/configmaps']) {
+    for (const path of [
+      '/clusters',
+      '/jobs',
+      '/objectstores/',
+      '/pods',
+      '/persistentvolumeclaims',
+      '/log?',
+      '/configmaps',
+    ]) {
       expect(code).toContain(path);
     }
   });
 });
-
