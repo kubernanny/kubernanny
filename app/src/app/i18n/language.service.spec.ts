@@ -21,7 +21,7 @@ describe('LanguageService', () => {
     await language.init();
     expect(language.lang()).toBe('de');
     expect(document.documentElement.lang).toBe('de');
-    expect(language.translator().t('cluster.tabs.overview')).toBe('Lage');
+    expect(language.translator().t('cluster.tabs.overview')).toBe('Übersicht');
 
     expect(service('pt-BR').lang()).toBe('en');
   });

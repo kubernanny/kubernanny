@@ -1,8 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
-import { IonIcon } from '@ionic/angular/standalone';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { IonIcon, ToastController } from '@ionic/angular/standalone';
 import { TranslocoDirective } from '@jsverse/transloco';
 
-import { HISTORY_PREVIEW, HistoryVM } from './history-view';
+import { ClusterConfig } from '../core/agent.model';
+import { AgentClient, describeError } from '../core/agent-client.service';
+import { shareText } from '../core/share';
+import { LanguageService } from '../i18n/language.service';
+import { HISTORY_PREVIEW, HistoryVM, IncidentRow, reportText } from './history-view';
 
 /**
  * The last seven days on the overview: a strip with one cell per day, then
@@ -68,6 +72,18 @@ import { HISTORY_PREVIEW, HistoryVM } from './history-view';
                     <span class="duration">{{ r.duration }}</span>
                   </span>
                 </div>
+                @if (cluster()) {
+                  <button
+                    type="button"
+                    class="share"
+                    [disabled]="sharing() !== null"
+                    [attr.aria-label]="t('history.shareReport')"
+                    [title]="t('history.shareReport')"
+                    (click)="share(r)"
+                  >
+                    <ion-icon name="share-outline" aria-hidden="true" />
+                  </button>
+                }
               </li>
             }
           </ul>
@@ -171,7 +187,7 @@ import { HISTORY_PREVIEW, HistoryVM } from './history-view';
     }
     ul li {
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 0.75rem;
       align-items: start;
       padding: 0.75rem 0.9rem;
@@ -227,10 +243,62 @@ import { HISTORY_PREVIEW, HistoryVM } from './history-view';
       font-weight: 600;
       cursor: pointer;
     }
+    button.share {
+      flex: none;
+      align-self: start;
+      margin: -0.3rem -0.4rem 0 0;
+      padding: 0.35rem;
+      border: 0;
+      background: none;
+      color: var(--mute);
+      cursor: pointer;
+    }
+    button.share ion-icon {
+      color: inherit;
+      font-size: 1.05rem;
+    }
   `,
 })
 export class HistorySection {
   readonly vm = input.required<HistoryVM>();
+  /** For the report of an incident; without it, no share button. */
+  readonly cluster = input<ClusterConfig | null>(null);
+  readonly sharing = signal<string | null>(null);
+  private readonly client = inject(AgentClient);
+  private readonly language = inject(LanguageService);
+  private readonly toasts = inject(ToastController);
+
+  /** Fetches what the agent knows about the incident and shares it as text (or copies it). */
+  async share(row: IncidentRow): Promise<void> {
+    const cluster = this.cluster();
+    if (!cluster) {
+      return;
+    }
+    const tr = this.language.translator();
+    this.sharing.set(row.id);
+    try {
+      const report = await this.client.incidentReport(cluster, row.issueId, row.start);
+      const outcome = await shareText(reportText(report, tr.lang, tr, new Date()), report.title);
+      if (outcome !== 'shared') {
+        const toast = await this.toasts.create({
+          message: tr.t(outcome === 'copied' ? 'common.copied' : 'history.shareFailed'),
+          duration: 2500,
+          position: 'bottom',
+        });
+        await toast.present();
+      }
+    } catch (err) {
+      const toast = await this.toasts.create({
+        message: describeError(err, tr),
+        color: 'danger',
+        duration: 3500,
+        position: 'bottom',
+      });
+      await toast.present();
+    } finally {
+      this.sharing.set(null);
+    }
+  }
   readonly expanded = signal(false);
   readonly preview = HISTORY_PREVIEW;
   readonly shown = computed(() => (this.expanded() ? this.vm().groups : this.vm().preview));

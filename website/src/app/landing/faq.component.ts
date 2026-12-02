@@ -41,6 +41,11 @@ export const QUESTIONS: Question[] = [
     link: { route: '/docs/notifications', fragment: 'when-the-agent-goes-silent', label: 'When the agent goes silent' },
   },
   {
+    q: 'Will my cluster survive losing a node, or the next Kubernetes upgrade?',
+    a: 'Kubernanny answers both from what runs right now, without draining or changing anything. Per node: which workloads would be down until rescheduled, which volumes on node-local storage would go offline, whether etcd keeps its quorum and whether the other nodes have room. For the next Kubernetes minor: a checklist of removed APIs still in use, disruption budgets that block a drain, version skew, data on one node only, backups and open problems.',
+    link: { route: '/docs/insights', label: 'Insights' },
+  },
+  {
     q: 'Does anything leave my network?',
     a: 'Only what you switch on: notifications to the channels you configure, the sealed messages through the relay, and component names and versions for the vulnerability and image update lookups. No account, no telemetry.',
     link: { route: '/docs/communication', label: 'Every connection' },

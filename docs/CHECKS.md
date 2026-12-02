@@ -119,7 +119,7 @@ Stats: autoscalers, how many run at their maximum.
 
 ### Kubernetes version (`kubernetes-support`)
 
-Compares the API server's minor version with a built-in table of upstream end-of-life dates (`agent/src/modules/kubernetes-support/releases.ts`, from https://kubernetes.io/releases/, compiled 2026-11-24). No network access beyond the in-cluster Prometheus.
+Compares the API server's minor version with a built-in table of upstream end-of-life dates (from endoflife.date, which follows https://kubernetes.io/releases/; refreshed at every image build, see [INSIGHTS.md](INSIGHTS.md#upgrade-check)). No network access beyond the in-cluster Prometheus.
 
 | Situation | Severity |
 |---|---|

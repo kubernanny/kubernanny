@@ -83,6 +83,20 @@ One picture per screen of Kubernanny, taken from the built-in demo clusters (`DE
 </tr>
 </table>
 
+## Insights
+
+<table>
+<tr>
+<td valign="top" width="33%"><img src="screenshots/100-change-before-issue.png" alt="What changed before an issue: began 12 min after a rollout, with the image"><br><sub>What changed before an issue: began 12 min after a rollout, with the image</sub></td>
+<td valign="top" width="33%"><img src="screenshots/101-node-loss.png" alt="If a node fails: what goes down briefly, which data goes offline, etcd and room"><br><sub>If a node fails: what goes down briefly, which data goes offline, etcd and room</sub></td>
+<td valign="top" width="33%"><img src="screenshots/102-upgrade-check.png" alt="Ready for the next Kubernetes minor? A checklist, what needs doing first"><br><sub>Ready for the next Kubernetes minor? A checklist, what needs doing first</sub></td>
+</tr>
+<tr>
+<td valign="top" width="33%"><img src="screenshots/103-rightsizing.png" alt="Rightsizing: seven days of use against requests and limits, with Helm values to copy"><br><sub>Rightsizing: seven days of use against requests and limits, with Helm values to copy</sub></td>
+<td valign="top" width="33%"><img src="screenshots/104-incident-share.png" alt="Share an incident as a plain-text report"><br><sub>Share an incident as a plain-text report</sub></td>
+</tr>
+</table>
+
 ## Storage, network, events
 
 <table>

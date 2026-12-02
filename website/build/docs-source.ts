@@ -33,6 +33,7 @@ export const NAV: { title: string; items: { file: string; label?: string }[] }[]
       { file: 'CHECKS.md', label: 'Checks' },
       { file: 'SECURITY-CHECKS.md', label: 'Security checks and updates' },
       { file: 'NOTIFICATIONS.md' },
+      { file: 'INSIGHTS.md', label: 'Insights' },
       { file: 'LOGS.md', label: 'Logs' },
       { file: 'SCREENSHOTS.md' },
     ],

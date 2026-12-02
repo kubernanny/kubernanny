@@ -750,3 +750,80 @@ export interface SettingsPatch {
   actions?: Partial<Record<ActionType, boolean>>;
   notifications?: boolean;
 }
+
+/** GET /resilience: what losing each node would do (agents from 0.6 on). */
+export interface NodeRisk {
+  node: string;
+  ready: boolean;
+  verdict: 'ok' | 'warning' | 'critical';
+  singlePoints: { namespace: string; kind: string; name: string; ready: number }[];
+  localData: {
+    namespace: string;
+    pvc: string;
+    storageClass: string;
+    owner: string;
+    replicated: boolean;
+  }[];
+  etcd: { members: number; after: number; quorum: boolean } | null;
+  capacity: {
+    memMove: number;
+    memFree: number;
+    cpuMoveMilli: number;
+    cpuFreeMilli: number;
+    fits: boolean;
+  };
+}
+
+/** GET /upgrade-check: ready for the next Kubernetes minor? */
+export interface UpgradeCheck {
+  current: string | null;
+  next: string | null;
+  distribution: string;
+  verdict: 'ok' | 'warning' | 'critical';
+  items: {
+    id: string;
+    status: 'ok' | 'warning' | 'critical' | 'unknown';
+    title: string;
+    detail: string;
+    names?: string[];
+  }[];
+}
+
+/** GET /rightsizing: requests and limits against seven days of use. */
+export interface Rightsizing {
+  available: boolean;
+  rows: {
+    namespace: string;
+    kind: string;
+    name: string;
+    memPeak: number;
+    cpuP95Milli: number;
+    memRequest: number;
+    memLimit: number | null;
+    cpuRequestMilli: number;
+    suggestions: {
+      what: 'memRequest' | 'memLimit' | 'cpuRequest';
+      from: string;
+      to: string;
+      why: string;
+    }[];
+    helm: string | null;
+  }[];
+}
+
+/** GET /incidents/report: one incident for a shared report. */
+export interface IncidentReport {
+  issueId: string;
+  title: string;
+  severity: 'warning' | 'critical';
+  module: string;
+  start: string;
+  end: string | null;
+  durationMs: number;
+  flaps?: number;
+  silenced: boolean;
+  cause?: string;
+  facts?: IssueFact[];
+  change?: IssueChange;
+  actions: { at: string; type: string; by: string; done: string }[];
+}

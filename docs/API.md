@@ -192,6 +192,17 @@ interface IncidentView {
 
 An issue that goes away and comes back is two episodes with the same `issueId`. The demo agent answers with a believable week of resolved incidents (calm when healthy, rough when broken) plus whatever is open now.
 
+### Insights
+
+What-ifs and suggestions from what the agent already reads ([INSIGHTS.md](INSIGHTS.md)); none of them changes anything or raises an issue.
+
+- `GET /resilience`: `{ nodes: NodeRisk[] }`, per node `{ node, ready, verdict: ok|warning|critical, singlePoints: [{ namespace, kind, name, ready }], localData: [{ namespace, pvc, storageClass, owner, replicated }], etcd: { members, after, quorum } | null, capacity: { memMove, memFree, cpuMoveMilli, cpuFreeMilli, fits } }`.
+- `GET /upgrade-check`: `{ current, next, distribution, verdict, items: [{ id, status: ok|warning|critical|unknown, title, detail, names? }] }`; ids `release`, `components`, `apis`, `skew`, `pdb`, `local`, `single`, `capacity`, `storage`, `etcd`, `backups`, `calm`. `components` carries the operators with their supported range (generated tables, [INSIGHTS.md](INSIGHTS.md#upgrade-check)).
+- `GET /rightsizing`: `{ available, rows: [{ namespace, kind, name, memPeak, cpuP95Milli, memRequest, memLimit, cpuRequestMilli, suggestions: [{ what: memRequest|memLimit|cpuRequest, from, to, why }], helm }] }`; `available: false` without Prometheus or its container metrics. Cached ten minutes.
+- `GET /incidents/report?issue=<issue id>&start=<iso>`: the episode with `cause`, `facts` and `change` (while open or as last seen) and `actions: [{ at, type, by, done }]` run on it during the episode; 404 for an unknown episode. The app writes the text.
+
+An issue in `/status` may carry `change`: `{ kind: sync|rollout, at, minutesBefore, app?, revision?, image?, workload?, rollback?: { namespace, app } }`, the change to its workload within 60 minutes before it began.
+
 ### `GET /backups`
 
 Every backup the agent already reads, one row per protected thing, judged with the thresholds the checks use (`BACKUP_MAX_AGE_HOURS`: older a warning, twice as old critical). Built from the last run, no API call of its own; a switched-off module contributes nothing.

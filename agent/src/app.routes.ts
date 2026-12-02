@@ -225,8 +225,8 @@ export class AppApi {
 
   /** "Am I ready for the next Kubernetes minor?" (insights/upgrade.ts). */
   upgradeCheck(): UpgradeCheck {
-    const { inv } = this.status.state();
-    return upgradeCheck(inv, this.status.snapshot().issues, nodeRisks(inv));
+    const { inv, detected, prom } = this.status.state();
+    return upgradeCheck(inv, this.status.snapshot().issues, nodeRisks(inv), detected, new Date(), prom !== null);
   }
 
   /** Requests and limits against seven days of use (insights/rightsizing.ts); cached ten minutes, the queries span a week. */

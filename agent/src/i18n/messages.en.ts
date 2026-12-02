@@ -849,8 +849,41 @@ export const en = {
   'upgrade.release.ok': (p) => `Supported until ${p.eol}.`,
   'upgrade.release.unknown':
     'The built-in table does not know this version yet. Whether it is out is on kubernetes.io/releases.',
+  'upgrade.release.bad': (p) => `Kubernetes ${p.next} is already out of support`,
+  'upgrade.release.old': (p) =>
+    `No updates since ${p.eol}. Plan the next step to ${p.after} right away: Kubernetes goes one minor at a time.`,
+  'upgrade.components.title': (p) => `Components support ${p.next}`,
+  'upgrade.components.bad': (p) => `Components do not support ${p.next}`,
+  'upgrade.components.no': (p) =>
+    `${p.n} ${p.n === 1 ? 'component does' : 'components do'} not list this version as supported: update ${p.n === 1 ? 'it' : 'them'} first, then Kubernetes.`,
+  'upgrade.components.partly': (p) =>
+    [
+      p.tested > 0 ? `${p.tested} only tested, not officially supported` : null,
+      p.unknown > 0 ? `${p.unknown} without a statement for this version, check their docs` : null,
+    ]
+      .filter(Boolean)
+      .join('; ') + '.',
+  'upgrade.components.ok': (p) =>
+    `${p.n === 1 ? 'The recognised component supports' : `All ${p.n} recognised components support`} this version, as their projects publish it.`,
+  'upgrade.apis.unknownTitle': 'Removed APIs: not checkable',
+  'upgrade.apis.noProm':
+    'Without Prometheus, Kubernanny cannot see which APIs are requested. Check your manifests, e.g. with pluto.',
+  'upgrade.apis.bad': 'Removed APIs in use',
+  'upgrade.skew.bad': 'Nodes on different versions',
+  'upgrade.pdb.bad': 'A disruption budget blocks the drain',
+  'upgrade.local.bad': 'Data on one node only',
+  'upgrade.single.bad': 'Workloads go down briefly during the drain',
+  'upgrade.capacity.bad': 'Not enough room to move',
+  'upgrade.storage.title': 'Storage healthy, with room for replicas',
+  'upgrade.storage.bad': 'Storage not ready for a drain',
+  'upgrade.storage.ok': 'No Longhorn or Ceph problem: replicas can move during the drain.',
+  'upgrade.storage.found': (p) =>
+    `${p.n} ${p.n === 1 ? 'problem' : 'problems'} with replicated storage: a drain moves replicas, which needs healthy volumes and free space.`,
+  'upgrade.etcd.bad': 'etcd has problems',
+  'upgrade.backups.bad': 'Backups overdue',
+  'upgrade.calm.bad': 'Critical problems open',
   'upgrade.apis.title': 'No removed APIs in use',
-  'upgrade.apis.ok': 'Prometheus reports no requests to APIs this version removes (not checkable without Prometheus).',
+  'upgrade.apis.ok': 'Prometheus reports no requests to APIs this version removes.',
   'upgrade.skew.title': 'Every node on the same version',
   'upgrade.skew.ok': 'No node is behind.',
   'upgrade.skew.behind': (p) =>
@@ -862,7 +895,7 @@ export const en = {
   'upgrade.local.title': 'No data on one node only',
   'upgrade.local.ok': 'No volume on node-local storage without a replica.',
   'upgrade.local.found': (p) =>
-    `${p.n} ${p.n === 1 ? 'volume lives' : 'volumes live'} on one node only: while it restarts, they are gone.`,
+    `${p.n} ${p.n === 1 ? 'volume lives' : 'volumes live'} on one node only: while it restarts, ${p.n === 1 ? 'it is' : 'they are'} unreachable.`,
   'upgrade.single.title': 'Workloads survive a drain',
   'upgrade.single.ok': 'Everything runs on more than one node.',
   'upgrade.single.found': (p) =>
@@ -875,8 +908,8 @@ export const en = {
   'upgrade.backups.title': 'Backups current',
   'upgrade.backups.ok': 'No backup overdue.',
   'upgrade.backups.old': (p) => `${p.n} ${p.n === 1 ? 'backup is' : 'backups are'} overdue or failed.`,
-  'upgrade.calm.title': 'The cluster is healthy right now',
-  'upgrade.calm.ok': 'No critical problem open.',
+  'upgrade.calm.title': 'No critical problems open',
+  'upgrade.calm.ok': 'The cluster is healthy right now.',
   'upgrade.calm.broken': (p) =>
     `${p.n} critical ${p.n === 1 ? 'problem is' : 'problems are'} open. Fix first, then upgrade.`,
   'rightsizing.memNone': 'No memory requested: the scheduler does not know how much the pod needs.',

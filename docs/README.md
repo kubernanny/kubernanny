@@ -9,6 +9,7 @@ What Kubernanny is and how to install it: the [README](../README.md). These page
 | [COMPONENTS.md](COMPONENTS.md) | The components Kubernanny recognises (kept in step with the catalog by a test) |
 | [CHECKS.md](CHECKS.md) | Every issue it can raise, with id, severity, threshold and action |
 | [SECURITY-CHECKS.md](SECURITY-CHECKS.md) | Posture hints, the vulnerability lookup, Trivy Operator's reports and image updates, and what each sends |
+| [INSIGHTS.md](INSIGHTS.md) | What changed before an issue, what if a node fails, the upgrade check, rightsizing with Helm values, incident reports |
 | [LOGS.md](LOGS.md) | Logs in the app: of a crash, around a problem, of any workload (opt-in); Loki or the kubelet; links into Grafana |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | When a message is sent, the channels, native push, widgets, the dead man's switch |
 | [SCREENSHOTS.md](SCREENSHOTS.md) | One picture per screen |
