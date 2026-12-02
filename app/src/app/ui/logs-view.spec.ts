@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { docsUrl, exploreUrl, logPods } from '../cluster/cluster-view';
+import { docsUrl, exploreUrl, logPods, syncTargets } from '../cluster/cluster-view';
 import { Issue, LogPage } from '../core/agent.model';
 import { filterLogPage } from '../core/demo/demo-agent';
 import { messageOf, viewLine } from './logs-modal';
@@ -100,5 +100,30 @@ describe('log lines in the app', () => {
     expect(
       filterLogPage(page, '', '', '2026-12-02T18:02:00.000Z').lines.map((l) => l.text),
     ).toEqual(['ok']);
+  });
+});
+
+describe('sync from the workloads tab', () => {
+  it('offers the sync of apps ready to sync and of issues that carry one, by namespace and app', () => {
+    const targets = syncTargets({
+      modules: [
+        {
+          pendingSyncs: [
+            { id: 'argocd/argocd/web/sync', namespace: 'argocd', app: 'web', canSync: true, resources: [], images: [] },
+            { id: 'argocd/argocd/off/sync', namespace: 'argocd', app: 'off', canSync: false, resources: [], images: [] },
+          ],
+        },
+      ],
+      issues: [
+        {
+          id: 'argocd/argocd/api/sync',
+          actions: [{ type: 'argocd-sync', namespace: 'argocd', app: 'api' }],
+        },
+      ],
+    } as never);
+    expect(targets).toEqual({
+      'argocd/web': { id: 'argocd/argocd/web/sync', app: 'web' },
+      'argocd/api': { id: 'argocd/argocd/api/sync', app: 'api' },
+    });
   });
 });

@@ -167,6 +167,12 @@ export interface ClusterView {
   rail: RailView;
   /** Manual Argo CD apps with a change waiting: one calm card, no issue. */
   pendingSyncs: PendingSync[];
+  /**
+   * Argo CD apps the agent offers a sync for right now, by `<namespace>/<app>`:
+   * manual apps ready to sync, and apps whose issue offers a sync (an
+   * automated app drifting). The id is what the sync runs under.
+   */
+  syncTargets: Record<string, SyncTarget>;
   /** "3 Apps bereit zum Sync", empty without any. */
   pendingLabel: string;
   /** Use, requests and limits per node, under the cluster's figures. */
@@ -777,6 +783,7 @@ export function buildClusterView(
     kpis,
     rail: buildRail(kpis, o?.perNode ?? [], tr),
     pendingSyncs: stale ? [] : (s?.modules ?? []).flatMap((m) => m.pendingSyncs ?? []),
+    syncTargets: stale ? {} : syncTargets(s),
     pendingLabel: stale
       ? ''
       : ((n) => (n ? tr.n('pendingSync.card', n) : ''))(
@@ -868,4 +875,36 @@ export function buildRail(
       (r): r is RailResource => r !== null,
     ),
   };
+}
+
+export interface SyncTarget {
+  id: string;
+  app: string;
+  offer?: SyncOffer;
+}
+
+/** Every app with a sync on offer: from "ready to sync" and from issues carrying an argocd-sync action. */
+export function syncTargets(s: Snapshot | null): Record<string, SyncTarget> {
+  const out: Record<string, SyncTarget> = {};
+  for (const p of (s?.modules ?? []).flatMap((m) => m.pendingSyncs ?? [])) {
+    if (p.canSync) {
+      out[`${p.namespace}/${p.app}`] = {
+        id: p.id,
+        app: p.app,
+        ...(p.offer ? { offer: p.offer } : {}),
+      };
+    }
+  }
+  for (const issue of s?.issues ?? []) {
+    for (const a of issue.actions) {
+      if (a.type === 'argocd-sync' && !out[`${a.namespace}/${a.app}`]) {
+        out[`${a.namespace}/${a.app}`] = {
+          id: issue.id,
+          app: a.app,
+          ...(a.offer ? { offer: a.offer } : {}),
+        };
+      }
+    }
+  }
+  return out;
 }

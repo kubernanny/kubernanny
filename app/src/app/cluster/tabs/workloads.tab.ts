@@ -5,19 +5,28 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
-import { IonIcon, IonSpinner, ModalController } from '@ionic/angular/standalone';
+import {
+  AlertController,
+  IonIcon,
+  IonSpinner,
+  ModalController,
+  ToastController,
+} from '@ionic/angular/standalone';
 import { TranslocoDirective } from '@jsverse/transloco';
 
 import { ClusterConfig, Termination, Tone, WorkloadView } from '../../core/agent.model';
-import { AgentClient } from '../../core/agent-client.service';
+import { AgentClient, describeError } from '../../core/agent-client.service';
 import { Loadable } from '../../core/cluster-data.store';
 import { age, bytes, cores, relativeTime } from '../../core/format';
 import { LanguageService } from '../../i18n/language.service';
 import { Translator } from '../../i18n/translator';
 import { LogsModal } from '../../ui/logs-modal';
 import { ResourceBar, ResourceInput } from '../../ui/resource-bar';
+import { SyncTarget } from '../cluster-view';
+import { confirmSync } from '../sync-options-sheet';
 
 export type WorkloadFilter = 'all' | 'problems' | 'restarts' | 'pending';
 
@@ -35,7 +44,7 @@ export interface WorkloadRow {
   /** "Revision 14, rolled out 1 day ago" (and how far a rollout got); null without pods. */
   revision: { text: string; rollout: string | null } | null;
   /** The Argo CD app that manages it: name, state, last sync, revision; null when none does. */
-  argo: { app: string; state: string; tone: Tone; meta: string } | null;
+  argo: { app: string; state: string; tone: Tone; meta: string; sync: SyncTarget | null } | null;
   /** A sync is waiting: a pill on the closed row too. */
   pendingSync: boolean;
   pods: {
@@ -80,7 +89,12 @@ function revisionText(w: WorkloadView, now: Date, tr: Translator): WorkloadRow['
   };
 }
 
-function argoRow(w: WorkloadView, now: Date, tr: Translator): WorkloadRow['argo'] {
+function argoRow(
+  w: WorkloadView,
+  now: Date,
+  tr: Translator,
+  targets: Record<string, SyncTarget>,
+): WorkloadRow['argo'] {
   const a = w.argocd;
   if (!a) {
     return null;
@@ -107,6 +121,8 @@ function argoRow(w: WorkloadView, now: Date, tr: Translator): WorkloadRow['argo'
     ),
     tone: a.sync === 'Synced' ? (failed ? 'warning' : 'ok') : a.automated ? 'warning' : 'muted',
     meta,
+    // Only while a change waits and the agent offers the sync (argocd-sync on, nothing running).
+    sync: a.pending ? (targets[`${a.namespace}/${a.app}`] ?? null) : null,
   };
 }
 
@@ -177,6 +193,7 @@ export function workloadGroups(
   filter: WorkloadFilter,
   now: Date,
   tr: Translator,
+  targets: Record<string, SyncTarget> = {},
 ): NamespaceGroup[] {
   const lang = tr.lang;
   const q = query.trim().toLowerCase();
@@ -231,7 +248,7 @@ export function workloadGroups(
           : null,
       resources: resourceRows(w, tr),
       revision: revisionText(w, now, tr),
-      argo: argoRow(w, now, tr),
+      argo: argoRow(w, now, tr, targets),
       pendingSync: w.argocd?.pending === true,
       imagesTitle: tr.n('workloads.sectionImages', w.images.length),
       pods: w.pods.map((p) => ({
@@ -379,6 +396,21 @@ export function workloadGroups(
                         </p>
                         @if (a.meta) {
                           <p class="muted">{{ a.meta }}</p>
+                        }
+                        @if (a.sync; as target) {
+                          <button
+                            type="button"
+                            class="logs sync-now"
+                            [disabled]="syncing() !== null"
+                            (click)="sync(target)"
+                          >
+                            @if (syncing() === target.id) {
+                              <ion-spinner name="crescent" />
+                            } @else {
+                              <ion-icon name="sync-outline" aria-hidden="true" />
+                            }
+                            {{ t('pendingSync.sync') }}
+                          </button>
                         }
                       </div>
                     }
@@ -652,6 +684,17 @@ export function workloadGroups(
     button.logs ion-icon {
       color: var(--accent);
     }
+    button.sync-now {
+      justify-self: start;
+      margin: 0.2rem 0 0;
+    }
+    button:disabled {
+      opacity: 0.55;
+    }
+    button.sync-now ion-spinner {
+      width: 1rem;
+      height: 1rem;
+    }
     .dot {
       width: 0.5rem;
       height: 0.5rem;
@@ -666,6 +709,13 @@ export class WorkloadsTab {
   readonly now = input.required<Date>();
   /** For logs of a workload (Helm logs.browse); without it, or with browsing off, no logs button. */
   readonly cluster = input<ClusterConfig | null>(null);
+  /** Apps the agent offers a sync for, by `<namespace>/<app>` (cluster-view.ts). */
+  readonly syncTargets = input<Record<string, SyncTarget>>({});
+  /** After a sync, so the page reloads the status. */
+  readonly changed = output<void>();
+  readonly syncing = signal<string | null>(null);
+  private readonly alerts = inject(AlertController);
+  private readonly toasts = inject(ToastController);
   readonly browse = signal(false);
   private readonly client = inject(AgentClient);
   private readonly modals = inject(ModalController);
@@ -678,6 +728,54 @@ export class WorkloadsTab {
         void this.client.logFeatures(cluster).then((f) => this.browse.set(f?.browse === true));
       }
     });
+  }
+
+  /** The same sync as "Ready to sync": confirmed with its options, run under the agent's own id. */
+  async sync(target: SyncTarget): Promise<void> {
+    const cluster = this.cluster();
+    if (!cluster) {
+      return;
+    }
+    const tr = this.language.translator();
+    const chosen = await confirmSync(
+      { modals: this.modals, alerts: this.alerts, tr },
+      target.app,
+      target.offer,
+      tr.t('pendingSync.sync'),
+    );
+    if (!chosen) {
+      return;
+    }
+    this.syncing.set(target.id);
+    try {
+      const { done } = await this.client.runAction(
+        cluster,
+        target.id,
+        'argocd-sync',
+        0,
+        Object.keys(chosen).length > 0 ? chosen : undefined,
+      );
+      await (
+        await this.toasts.create({
+          message: done,
+          color: 'success',
+          duration: 3500,
+          position: 'bottom',
+        })
+      ).present();
+    } catch (err) {
+      await (
+        await this.toasts.create({
+          message: describeError(err, tr),
+          color: 'danger',
+          duration: 3500,
+          position: 'bottom',
+        })
+      ).present();
+    } finally {
+      this.syncing.set(null);
+      this.changed.emit();
+    }
   }
 
   async openLogs(row: WorkloadRow): Promise<void> {
@@ -720,6 +818,7 @@ export class WorkloadsTab {
       this.filter(),
       this.now(),
       this.language.translator(),
+      this.syncTargets(),
     ),
   );
   readonly total = computed(() => {
