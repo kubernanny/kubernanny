@@ -16,6 +16,8 @@ const KEPT_ANNOTATIONS = [
   'storageclass.kubernetes.io/is-default-class',
   'weave.works/kured-node-lock',
   'kubernanny.io/accept',
+  // The Deployment's revision number, for the workloads view.
+  'deployment.kubernetes.io/revision',
 ] as const;
 
 /** The security hints a workload accepts (modules/security/accept-annotation.ts), also kept on pod templates. */

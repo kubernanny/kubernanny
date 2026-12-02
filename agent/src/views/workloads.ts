@@ -1,7 +1,9 @@
 /** The Workloads tab: every Deployment, StatefulSet and DaemonSet with its pods, images, restarts and resource use. */
+import { ArgoApplication, isAutomated } from '../checks/argocd.check';
 import { podOwner, podReady } from '../checks/pods.check';
 import { allWorkloads, Detected, imagesOf, readiness } from '../discovery/discovery';
-import { FullPod, Inventory, parseQuantity } from '../inventory/inventory';
+import { FullPod, Inventory, parseQuantity, Workload } from '../inventory/inventory';
+import type { RunData } from '../modules/types';
 import { Health } from './health';
 import { addResources, holdsResources, NO_RESOURCES, podResources } from './resources';
 
@@ -27,6 +29,15 @@ export interface WorkloadView {
     cpuUnlimited: number;
     memUnlimited: number;
   };
+  /**
+   * The revision its pods run: the Deployment's revision number, and since
+   * when the oldest pod of the newest revision runs (≈ when it was rolled
+   * out; a node reboot that replaced every pod moves it). `current` of
+   * `total` pods run it; fewer during a rollout.
+   */
+  revision?: { number?: string; since?: string; current: number; total: number };
+  /** The Argo CD app that manages it (from the app's `status.resources`), with its sync state. */
+  argocd?: ArgoState;
   /** The most recent restart of any of its containers, with why it ended. */
   lastRestart?: Termination & { pod: string; container: string };
   pods: {
@@ -35,8 +46,81 @@ export interface WorkloadView {
     phase?: string;
     ready: boolean;
     restarts: number;
+    /** When the pod started (`status.startTime`, else its creation). */
+    startedAt?: string;
     containers: ContainerView[];
   }[];
+}
+
+export interface ArgoState {
+  app: string;
+  namespace: string;
+  /** Synced, OutOfSync, Unknown. */
+  sync: string;
+  automated: boolean;
+  /** A change in Git is waiting: OutOfSync (manual: ready to sync; automated: should sync by itself). */
+  pending: boolean;
+  /** When the last sync ended (`operationState.finishedAt`, else the newest history entry). */
+  lastSyncAt?: string;
+  lastSyncPhase?: string;
+  /** The deployed revision, short (a Git commit's first 7 characters, or a chart version). */
+  revision?: string;
+}
+
+/** Which app manages which workload: `<ns>/<kind>/<name>` → its state. */
+export function argoStates(apps: ArgoApplication[]): Map<string, ArgoState> {
+  const out = new Map<string, ArgoState>();
+  for (const app of apps) {
+    const history = app.status?.history ?? [];
+    const newest = history[history.length - 1];
+    const op = app.status?.operationState;
+    const revision = app.status?.sync?.revision ?? newest?.revision;
+    const state: ArgoState = {
+      app: app.metadata.name,
+      namespace: app.metadata.namespace ?? 'argocd',
+      sync: app.status?.sync?.status ?? 'Unknown',
+      automated: isAutomated(app),
+      pending: app.status?.sync?.status === 'OutOfSync',
+      ...((op?.finishedAt ?? newest?.deployedAt) ? { lastSyncAt: op?.finishedAt ?? newest?.deployedAt } : {}),
+      ...(op?.phase ? { lastSyncPhase: op.phase } : {}),
+      ...(revision ? { revision: /^[0-9a-f]{40}$/.test(revision) ? revision.slice(0, 7) : revision.slice(0, 40) } : {}),
+    };
+    for (const r of app.status?.resources ?? []) {
+      if (r.kind === 'Deployment' || r.kind === 'StatefulSet' || r.kind === 'DaemonSet') {
+        out.set(`${r.namespace ?? ''}/${r.kind}/${r.name}`, state);
+      }
+    }
+  }
+  return out;
+}
+
+/** The newest revision among a workload's pods and since when its oldest pod runs. */
+export function revisionOf(kind: string, w: Workload, pods: FullPod[]): WorkloadView['revision'] {
+  const label = kind === 'Deployment' ? 'pod-template-hash' : 'controller-revision-hash';
+  const number =
+    kind === 'Deployment'
+      ? (w.metadata as { annotations?: Record<string, string> }).annotations?.['deployment.kubernetes.io/revision']
+      : undefined;
+  const live = pods.filter((p) => !p.metadata.deletionTimestamp && p.metadata.labels?.[label]);
+  if (live.length === 0) {
+    return number ? { number, current: 0, total: pods.length } : undefined;
+  }
+  // The revision of the newest pod is the one being rolled out (or rolled out).
+  const newest = [...live].sort((a, b) =>
+    (b.metadata.creationTimestamp ?? '').localeCompare(a.metadata.creationTimestamp ?? ''),
+  )[0]!;
+  const hash = newest.metadata.labels![label];
+  const same = live.filter((p) => p.metadata.labels?.[label] === hash);
+  const since = same
+    .map((p) => p.metadata.creationTimestamp ?? '')
+    .filter(Boolean)
+    .sort()[0];
+  return {
+    ...(number ? { number } : {}),
+    ...(since ? { since } : {}),
+    current: same.length,
+    total: live.length,
+  };
 }
 
 /** How a container's previous run ended (`lastState.terminated`). */
@@ -91,7 +175,12 @@ export function containerViews(pod: FullPod): ContainerView[] {
   });
 }
 
-export function buildWorkloads(inv: Inventory, detected: Detected[]): WorkloadView[] {
+export function buildWorkloads(
+  inv: Inventory,
+  detected: Detected[],
+  data: Pick<RunData, 'argocdApps'> = {},
+): WorkloadView[] {
+  const argo = argoStates(data.argocdApps ?? []);
   const componentOf = new Map<string, string>();
   for (const d of detected) {
     for (const w of d.workloads) {
@@ -130,6 +219,9 @@ export function buildWorkloads(inv: Inventory, detected: Detected[]): WorkloadVi
         phase: p.status?.phase,
         ready: podReady(p),
         restarts: (p.status?.containerStatuses ?? []).reduce((x, c) => x + c.restartCount, 0),
+        ...((p.status?.startTime ?? p.metadata.creationTimestamp)
+          ? { startedAt: p.status?.startTime ?? p.metadata.creationTimestamp }
+          : {}),
         containers: containerViews(p),
       }));
       let lastRestart: WorkloadView['lastRestart'];
@@ -141,6 +233,7 @@ export function buildWorkloads(inv: Inventory, detected: Detected[]): WorkloadVi
           }
         }
       }
+      const revision = revisionOf(kind, w, pods);
       const health: Health = desired > 0 && ready === 0 ? 'critical' : ready < desired ? 'warning' : 'ok';
       return {
         kind,
@@ -163,6 +256,8 @@ export function buildWorkloads(inv: Inventory, detected: Detected[]): WorkloadVi
           cpuUnlimited: res.cpuUnlimited,
           memUnlimited: res.memUnlimited,
         },
+        ...(revision ? { revision } : {}),
+        ...(argo.get(key) ? { argocd: argo.get(key) } : {}),
         ...(lastRestart ? { lastRestart } : {}),
         pods: podViews,
       };

@@ -409,6 +409,17 @@ export interface NodeView {
   taints: string[];
 }
 
+export interface WorkloadArgo {
+  app: string;
+  namespace: string;
+  sync: string;
+  automated: boolean;
+  pending: boolean;
+  lastSyncAt?: string;
+  lastSyncPhase?: string;
+  revision?: string;
+}
+
 export interface WorkloadView {
   kind: string;
   namespace: string;
@@ -432,6 +443,10 @@ export interface WorkloadView {
     memUnlimited: number;
   };
   /** The most recent restart of any of its containers; absent when none restarted. */
+  /** The revision its pods run and since when (agents from 0.6 on). */
+  revision?: { number?: string; since?: string; current: number; total: number };
+  /** The Argo CD app that manages it, with its sync state (agents from 0.6 on). */
+  argocd?: WorkloadArgo;
   lastRestart?: Termination & { pod: string; container: string };
   pods: {
     name: string;
@@ -439,6 +454,8 @@ export interface WorkloadView {
     phase?: string;
     ready: boolean;
     restarts: number;
+    /** When the pod started; agents from 0.6 on. */
+    startedAt?: string;
     containers?: ContainerView[];
   }[];
 }
