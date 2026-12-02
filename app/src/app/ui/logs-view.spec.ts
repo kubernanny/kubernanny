@@ -109,8 +109,22 @@ describe('sync from the workloads tab', () => {
       modules: [
         {
           pendingSyncs: [
-            { id: 'argocd/argocd/web/sync', namespace: 'argocd', app: 'web', canSync: true, resources: [], images: [] },
-            { id: 'argocd/argocd/off/sync', namespace: 'argocd', app: 'off', canSync: false, resources: [], images: [] },
+            {
+              id: 'argocd/argocd/web/sync',
+              namespace: 'argocd',
+              app: 'web',
+              canSync: true,
+              resources: [],
+              images: [],
+            },
+            {
+              id: 'argocd/argocd/off/sync',
+              namespace: 'argocd',
+              app: 'off',
+              canSync: false,
+              resources: [],
+              images: [],
+            },
           ],
         },
       ],
