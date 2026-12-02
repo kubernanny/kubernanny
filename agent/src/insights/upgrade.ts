@@ -1,8 +1,9 @@
-import { distribution } from '../discovery/discovery';
+import { Detected, distribution } from '../discovery/discovery';
 import { t, Text } from '../i18n/text';
 import type { Inventory } from '../inventory/inventory';
 import { KUBERNETES_EOL } from '../modules/kubernetes-support/releases';
 import type { IssueView } from '../status/snapshot';
+import { CompatRow, componentCompat } from './compat';
 import { NodeRisk } from './resilience';
 
 /**
@@ -34,39 +35,92 @@ function minorOf(v: string | undefined): number | null {
 
 const top = (names: string[]) => [...new Set(names)].slice(0, 10);
 
-export function upgradeCheck(inv: Inventory, issues: IssueView[], risks: NodeRisk[]): UpgradeCheck {
+export function upgradeCheck(
+  inv: Inventory,
+  issues: IssueView[],
+  risks: NodeRisk[],
+  detected: Detected[] = [],
+  now = new Date(),
+  prometheus = true,
+): UpgradeCheck {
   const version = inv.version?.gitVersion;
   const minor = minorOf(version);
   const next = minor === null ? null : `1.${minor + 1}`;
   const items: UpgradeItem[] = [];
   const open = issues.filter((i) => !i.silencedUntil);
 
-  // 1. The next minor exists and is supported.
+  // 1. The next minor exists and is supported (an old cluster may be headed for a release already out of support).
   if (minor !== null) {
     const eol = KUBERNETES_EOL[minor + 1];
+    const today = now.toISOString().slice(0, 10);
     items.push(
-      eol
+      !eol
         ? {
-            id: 'release',
-            status: 'ok',
-            title: t('upgrade.release.title', { next: next! }),
-            detail: t('upgrade.release.ok', { eol }),
-          }
-        : {
             id: 'release',
             status: 'unknown',
             title: t('upgrade.release.title', { next: next! }),
             detail: t('upgrade.release.unknown'),
-          },
+          }
+        : eol < today
+          ? {
+              id: 'release',
+              status: 'warning',
+              title: t('upgrade.release.bad', { next: next! }),
+              detail: t('upgrade.release.old', { eol, after: `1.${minor + 2}` }),
+            }
+          : {
+              id: 'release',
+              status: 'ok',
+              title: t('upgrade.release.title', { next: next! }),
+              detail: t('upgrade.release.ok', { eol }),
+            },
     );
+  }
+
+  // 1b. The operators the cluster runs support the next minor (their published matrices, insights/compat.ts).
+  if (minor !== null) {
+    const rows = componentCompat(detected, minor + 1);
+    const label = (r: CompatRow) => `${r.name} ${r.version}${r.range ? ` (${r.range})` : ''}`;
+    const no = rows.filter((r) => r.status === 'critical');
+    const tested = rows.filter((r) => r.status === 'warning');
+    const unknown = rows.filter((r) => r.status === 'unknown');
+    if (rows.length > 0) {
+      items.push(
+        no.length > 0
+          ? {
+              id: 'components',
+              status: 'critical',
+              title: t('upgrade.components.bad', { next: next! }),
+              detail: t('upgrade.components.no', { n: no.length }),
+              names: top(no.map(label)),
+            }
+          : tested.length > 0 || unknown.length > 0
+            ? {
+                id: 'components',
+                status: tested.length > 0 ? 'warning' : 'unknown',
+                title: t('upgrade.components.title', { next: next! }),
+                detail: t('upgrade.components.partly', { tested: tested.length, unknown: unknown.length }),
+                names: top([...tested, ...unknown].map(label)),
+              }
+            : {
+                id: 'components',
+                status: 'ok',
+                title: t('upgrade.components.title', { next: next! }),
+                detail: t('upgrade.components.ok', { n: rows.length }),
+                names: top(rows.map(label)),
+              },
+      );
+    }
   }
 
   // 2. Deprecated APIs the next minor removes.
   const removed = open.filter((i) => i.id === `kubernetes-support/deprecated-apis/${next}`);
   items.push(
     removed.length > 0
-      ? { id: 'apis', status: 'critical', title: t('upgrade.apis.title'), detail: removed[0]!.cause }
-      : { id: 'apis', status: 'ok', title: t('upgrade.apis.title'), detail: t('upgrade.apis.ok') },
+      ? { id: 'apis', status: 'critical', title: t('upgrade.apis.bad'), detail: removed[0]!.cause }
+      : prometheus
+        ? { id: 'apis', status: 'ok', title: t('upgrade.apis.title'), detail: t('upgrade.apis.ok') }
+        : { id: 'apis', status: 'unknown', title: t('upgrade.apis.unknownTitle'), detail: t('upgrade.apis.noProm') },
   );
 
   // 3. Nodes on the same version (one minor at a time; a straggler from the last upgrade first).
@@ -77,7 +131,7 @@ export function upgradeCheck(inv: Inventory, issues: IssueView[], risks: NodeRis
       ? {
           id: 'skew',
           status: 'warning',
-          title: t('upgrade.skew.title'),
+          title: t('upgrade.skew.bad'),
           detail: t('upgrade.skew.behind', { n: behind.length }),
           names: top(behind.map((b) => `${b.node} (${b.v})`)),
         }
@@ -91,7 +145,7 @@ export function upgradeCheck(inv: Inventory, issues: IssueView[], risks: NodeRis
       ? {
           id: 'pdb',
           status: 'critical',
-          title: t('upgrade.pdb.title'),
+          title: t('upgrade.pdb.bad'),
           detail: t('upgrade.pdb.blocking', { n: pdbs.length }),
           names: top(pdbs.map((i) => i.id.slice(4))),
         }
@@ -107,7 +161,7 @@ export function upgradeCheck(inv: Inventory, issues: IssueView[], risks: NodeRis
       ? {
           id: 'local',
           status: 'warning',
-          title: t('upgrade.local.title'),
+          title: t('upgrade.local.bad'),
           detail: t('upgrade.local.found', { n: local.length }),
           names: top(local),
         }
@@ -121,7 +175,7 @@ export function upgradeCheck(inv: Inventory, issues: IssueView[], risks: NodeRis
       ? {
           id: 'single',
           status: 'warning',
-          title: t('upgrade.single.title'),
+          title: t('upgrade.single.bad'),
           detail: t('upgrade.single.found', { n: new Set(single).size }),
           names: top(single),
         }
@@ -135,11 +189,25 @@ export function upgradeCheck(inv: Inventory, issues: IssueView[], risks: NodeRis
       ? {
           id: 'capacity',
           status: 'critical',
-          title: t('upgrade.capacity.title'),
+          title: t('upgrade.capacity.bad'),
           detail: t('upgrade.capacity.tight'),
           names: top(tight.map((r) => r.node)),
         }
       : { id: 'capacity', status: 'ok', title: t('upgrade.capacity.title'), detail: t('upgrade.capacity.ok') },
+  );
+
+  // 7b. Replicated storage healthy, with room for the replicas of a draining node (Longhorn, Rook-Ceph).
+  const storage = open.filter((i) => /^(longhorn|rook-ceph|ceph)\//.test(i.id));
+  items.push(
+    storage.length > 0
+      ? {
+          id: 'storage',
+          status: storage.some((i) => i.severity === 'critical') ? 'critical' : 'warning',
+          title: t('upgrade.storage.bad'),
+          detail: t('upgrade.storage.found', { n: storage.length }),
+          names: top(storage.map((i) => i.id)),
+        }
+      : { id: 'storage', status: 'ok', title: t('upgrade.storage.title'), detail: t('upgrade.storage.ok') },
   );
 
   // 8. etcd healthy, with a fresh snapshot to go back to.
@@ -149,7 +217,7 @@ export function upgradeCheck(inv: Inventory, issues: IssueView[], risks: NodeRis
       ? {
           id: 'etcd',
           status: 'critical',
-          title: t('upgrade.etcd.title'),
+          title: t('upgrade.etcd.bad'),
           detail: etcd[0]!.title,
           names: top(etcd.map((i) => i.id)),
         }
@@ -163,7 +231,7 @@ export function upgradeCheck(inv: Inventory, issues: IssueView[], risks: NodeRis
       ? {
           id: 'backups',
           status: 'warning',
-          title: t('upgrade.backups.title'),
+          title: t('upgrade.backups.bad'),
           detail: t('upgrade.backups.old', { n: backups.length }),
           names: top(backups.map((i) => i.id)),
         }
@@ -177,7 +245,7 @@ export function upgradeCheck(inv: Inventory, issues: IssueView[], risks: NodeRis
       ? {
           id: 'calm',
           status: 'critical',
-          title: t('upgrade.calm.title'),
+          title: t('upgrade.calm.bad'),
           detail: t('upgrade.calm.broken', { n: critical.length }),
           names: top(critical.map((i) => i.id)),
         }

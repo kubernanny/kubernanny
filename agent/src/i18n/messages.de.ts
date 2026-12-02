@@ -940,9 +940,41 @@ export const de = {
   'upgrade.release.ok': (p: { eol: string }) => `Unterstützt bis ${p.eol}.`,
   'upgrade.release.unknown':
     'Die eingebaute Tabelle kennt diese Version noch nicht. Ob sie veröffentlicht ist, steht auf kubernetes.io/releases.',
+  'upgrade.release.bad': (p: { next: string }) => `Kubernetes ${p.next} ist schon ohne Support`,
+  'upgrade.release.old': (p: { eol: string; after: string }) =>
+    `Seit ${p.eol} gibt es keine Updates mehr. Plane gleich den nächsten Schritt auf ${p.after} mit ein: Es geht nur eine Minor-Version auf einmal.`,
+  'upgrade.components.title': (p: { next: string }) => `Komponenten unterstützen ${p.next}`,
+  'upgrade.components.bad': (p: { next: string }) => `Komponenten unterstützen ${p.next} nicht`,
+  'upgrade.components.no': (p: { n: number }) =>
+    `${p.n} ${p.n === 1 ? 'Komponente führt' : 'Komponenten führen'} diese Version nicht als unterstützt: erst aktualisieren, dann Kubernetes.`,
+  'upgrade.components.partly': (p: { tested: number; unknown: number }) =>
+    [
+      p.tested > 0 ? `${p.tested} nur getestet, nicht offiziell unterstützt` : null,
+      p.unknown > 0 ? `${p.unknown} ohne Angabe für diese Version, bitte in der Doku nachsehen` : null,
+    ]
+      .filter(Boolean)
+      .join('; ') + '.',
+  'upgrade.components.ok': (p: { n: number }) =>
+    `${p.n === 1 ? 'Die erkannte Komponente unterstützt' : `Alle ${p.n} erkannten Komponenten unterstützen`} diese Version laut Herstellerangabe.`,
+  'upgrade.apis.unknownTitle': 'Entfernte APIs: nicht prüfbar',
+  'upgrade.apis.noProm':
+    'Ohne Prometheus sieht Kubernanny nicht, welche APIs abgefragt werden. Prüfe deine Manifeste z. B. mit pluto.',
+  'upgrade.apis.bad': 'Entfernte APIs in Gebrauch',
+  'upgrade.skew.bad': 'Nodes auf verschiedenen Versionen',
+  'upgrade.pdb.bad': 'Disruption Budget blockiert den Drain',
+  'upgrade.local.bad': 'Daten nur auf einem Node',
+  'upgrade.single.bad': 'Workloads fallen beim Drain kurz aus',
+  'upgrade.capacity.bad': 'Zu wenig Platz zum Umziehen',
+  'upgrade.storage.title': 'Speicher gesund, mit Platz für Repliken',
+  'upgrade.storage.bad': 'Speicher nicht bereit für den Drain',
+  'upgrade.storage.ok': 'Keine Probleme mit Longhorn oder Ceph: Repliken können beim Drain umziehen.',
+  'upgrade.storage.found': (p: { n: number }) =>
+    `${p.n} ${p.n === 1 ? 'Problem' : 'Probleme'} mit dem replizierten Speicher: Beim Drain müssen Repliken umziehen, dafür braucht es gesunde Volumes und freien Platz.`,
+  'upgrade.etcd.bad': 'etcd hat Probleme',
+  'upgrade.backups.bad': 'Backups überfällig',
+  'upgrade.calm.bad': 'Kritische Probleme offen',
   'upgrade.apis.title': 'Keine entfernten APIs in Gebrauch',
-  'upgrade.apis.ok':
-    'Prometheus meldet keine Abfragen an APIs, die mit dieser Version wegfallen (ohne Prometheus nicht prüfbar).',
+  'upgrade.apis.ok': 'Prometheus meldet keine Abfragen an APIs, die mit dieser Version wegfallen.',
   'upgrade.skew.title': 'Alle Nodes auf derselben Version',
   'upgrade.skew.ok': 'Kein Node hängt hinterher.',
   'upgrade.skew.behind': (p: { n: number }) =>
@@ -954,7 +986,7 @@ export const de = {
   'upgrade.local.title': 'Keine Daten nur auf einem Node',
   'upgrade.local.ok': 'Keine Volumes auf node-lokalem Speicher ohne Replik.',
   'upgrade.local.found': (p: { n: number }) =>
-    `${p.n} ${p.n === 1 ? 'Volume liegt' : 'Volumes liegen'} nur auf einem Node: Solange der neu startet, sind sie weg.`,
+    `${p.n} ${p.n === 1 ? 'Volume liegt' : 'Volumes liegen'} nur auf einem Node: Solange der neu startet, ist ${p.n === 1 ? 'es' : 'sind sie'} nicht erreichbar.`,
   'upgrade.single.title': 'Workloads überstehen einen Drain',
   'upgrade.single.ok': 'Alles läuft auf mehr als einem Node.',
   'upgrade.single.found': (p: { n: number }) =>
@@ -968,8 +1000,8 @@ export const de = {
   'upgrade.backups.ok': 'Keine Backups überfällig.',
   'upgrade.backups.old': (p: { n: number }) =>
     `${p.n} ${p.n === 1 ? 'Backup ist' : 'Backups sind'} überfällig oder fehlgeschlagen.`,
-  'upgrade.calm.title': 'Der Cluster ist gerade gesund',
-  'upgrade.calm.ok': 'Keine kritischen Probleme offen.',
+  'upgrade.calm.title': 'Keine kritischen Probleme offen',
+  'upgrade.calm.ok': 'Der Cluster ist gerade gesund.',
   'upgrade.calm.broken': (p: { n: number }) =>
     `${p.n} ${p.n === 1 ? 'kritisches Problem ist' : 'kritische Probleme sind'} offen. Erst beheben, dann upgraden.`,
   'rightsizing.memNone': 'Kein Speicher reserviert: Der Scheduler weiß nicht, wie viel der Pod braucht.',

@@ -184,7 +184,7 @@ export function foldIssues(
       }
 
       @if (incidents(); as vm) {
-        <app-history-section [vm]="vm" />
+        <app-history-section [vm]="vm" [cluster]="cluster()" />
       }
 
       <section>

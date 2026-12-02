@@ -188,6 +188,33 @@ const CHANNELS = ['ntfy', 'Discord', 'Slack', 'Gotify', 'JSON webhook'];
           <a routerLink="/docs/notifications" class="more">Notifications <kn-icon name="arrowRight" /></a>
         </article>
 
+        <article class="card insights">
+          <span class="badge"><kn-icon name="radar" /></span>
+          <h3>Answers before and after a problem</h3>
+          <ul class="insight-list">
+            <li>
+              <strong>What changed?</strong> An issue that began 12 minutes after an Argo CD sync or a rollout says so,
+              with the revision and image, and offers the rollback.
+            </li>
+            <li>
+              <strong>If a node fails</strong>: which workloads go down, which database volume goes offline, whether
+              etcd keeps its quorum and the rest has room.
+            </li>
+            <li>
+              <strong>Ready to upgrade?</strong> A checklist for the next Kubernetes minor: removed APIs, blocking
+              disruption budgets, version skew, backups.
+            </li>
+            <li>
+              <strong>Rightsizing</strong>: seven days of real use against requests and limits, with the Helm values to
+              paste.
+            </li>
+            <li>
+              <strong>Incident report</strong>: what happened, what changed before and what was done, as text to share.
+            </li>
+          </ul>
+          <a routerLink="/docs/insights" class="more">Insights <kn-icon name="arrowRight" /></a>
+        </article>
+
         <article class="card notify">
           <span class="badge"><kn-icon name="bell" /></span>
           <h3>Notifications that wait five minutes</h3>

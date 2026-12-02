@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { IonSpinner } from '@ionic/angular/standalone';
 import { TranslocoDirective } from '@jsverse/transloco';
 
-import { HistoryView, NodeView, Series, Tone } from '../../core/agent.model';
+import { ClusterConfig, HistoryView, NodeView, Series, Tone } from '../../core/agent.model';
 import { Loadable } from '../../core/cluster-data.store';
 import { age, NO_VALUE, percent, ratio, sinceText } from '../../core/format';
 import { LanguageService } from '../../i18n/language.service';
@@ -10,6 +10,7 @@ import { Translator } from '../../i18n/translator';
 import { AreaChart } from '../../ui/area-chart';
 import { Meter } from '../../ui/meter';
 import { ResourceBar, ResourceInput } from '../../ui/resource-bar';
+import { NodeInsights } from '../insights/insights-section';
 
 export interface NodeCard {
   node: NodeView;
@@ -124,7 +125,7 @@ export function nodeCards(
 @Component({
   selector: 'app-nodes-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, Meter, ResourceBar, AreaChart, IonSpinner],
+  imports: [TranslocoDirective, Meter, ResourceBar, AreaChart, IonSpinner, NodeInsights],
   template: `
     <ng-container *transloco="let t">
       @if (cards().length === 0 && nodes().loading) {
@@ -190,6 +191,7 @@ export function nodeCards(
           </article>
         }
       </div>
+      <app-node-insights [cluster]="cluster()" />
     </ng-container>
   `,
   styles: `
@@ -261,6 +263,7 @@ export class NodesTab {
   readonly nodes = input.required<Loadable<NodeView[]>>();
   readonly history = input.required<Loadable<HistoryView>>();
   readonly now = input.required<Date>();
+  readonly cluster = input<ClusterConfig | null>(null);
   private readonly language = inject(LanguageService);
   readonly cards = computed(() =>
     nodeCards(

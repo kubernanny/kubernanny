@@ -120,6 +120,33 @@ export class DemoAgent {
         }
         return logs as T;
       }
+      case route === 'GET /resilience':
+        return (data.resilience ?? null) as T;
+      case route === 'GET /upgrade-check':
+        return (data.upgradeCheck ?? null) as T;
+      case route === 'GET /rightsizing':
+        return (data.rightsizing ?? { available: false, rows: [] }) as T;
+      case route === 'GET /incidents/report': {
+        const incident = demoIncidents(data, state, Date.now(), 7).incidents.find(
+          (i) => i.issueId === q('issue') && i.start === q('start'),
+        );
+        if (!incident) {
+          throw new AgentError(404, 'NOT_FOUND', tr.t('errors.status', { status: 404 }));
+        }
+        const open = this.snapshot(demo, lang).issues.find((i) => i.id === incident.issueId);
+        return {
+          issueId: incident.issueId,
+          title: incident.title,
+          severity: incident.severity,
+          module: incident.module,
+          start: incident.start,
+          end: incident.end,
+          durationMs: incident.durationMs,
+          silenced: incident.silenced,
+          ...(open ? { cause: open.cause, facts: open.facts, change: open.change } : {}),
+          actions: [],
+        } as T;
+      }
       case route === 'GET /logs/features':
         return (data.logFeatures ?? null) as T;
       case route === 'GET /logs/context': {

@@ -154,17 +154,25 @@ describe('agent against the demo cluster', () => {
     expect(up.next).toMatch(/^1\.\d+$/);
     expect(up.items.map((i: { id: string }) => i.id)).toEqual([
       'release',
+      'components',
       'apis',
       'skew',
       'pdb',
       'local',
       'single',
       'capacity',
+      'storage',
       'etcd',
       'backups',
       'calm',
     ]);
     // The broken demo has critical problems open: not the moment to upgrade.
+    const comp = up.items.find((i: { id: string }) => i.id === 'components');
+    expect(comp.status).toBe('critical');
+    expect(comp.names.join(' ')).toMatch(/cert-manager v?1\.18/);
+    // A failing item says so in its title, never "no problems" above "8 problems".
+    const calm = up.items.find((i: { id: string }) => i.id === 'calm');
+    expect(calm.title).toMatch(/^(Critical problems open|Kritische Probleme offen)$/);
     expect(up.verdict).toBe('critical');
     const { body: rs } = await phone.get('/rightsizing', 200);
     expect(rs.available).toBe(true);

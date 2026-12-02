@@ -1,5 +1,6 @@
-import { IncidentsView, IncidentView, ModuleView, Tone } from '../core/agent.model';
+import { IncidentReport, IncidentsView, IncidentView, ModuleView, Tone } from '../core/agent.model';
 import { clockTime, dateTime, span, startOfDay } from '../core/format';
+import { Lang } from '../i18n/lang';
 import { Translator } from '../i18n/translator';
 
 const DAY = 86_400_000;
@@ -20,6 +21,9 @@ export interface DayCell {
 
 export interface IncidentRow {
   id: string;
+  /** The issue and the episode's start, for its report. */
+  issueId: string;
+  start: string;
   title: string;
   tone: Tone;
   icon: string;
@@ -148,6 +152,8 @@ export function historyView(
     const open = i.end === null;
     const row: IncidentRow = {
       id: i.id,
+      issueId: i.issueId,
+      start: i.start,
       title: i.title,
       tone: i.severity,
       icon: i.severity === 'critical' ? 'alert-circle' : 'warning',
@@ -174,4 +180,56 @@ export function historyView(
         ? tr.t('history.coveredSince', { when: dateTime(view.coveredSince, tr.lang) })
         : null,
   };
+}
+
+/** An incident report in plain text, to paste into a chat, a ticket or a post-mortem. */
+export function reportText(r: IncidentReport, lang: Lang, tr: Translator, now: Date): string {
+  const time = (iso: string) =>
+    new Date(iso).toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  const minutes = Math.max(1, Math.round(r.durationMs / 60_000));
+  const lines = [
+    tr.t('report2.title', { title: r.title }),
+    tr.t('report2.severity', {
+      severity: tr.t(r.severity === 'critical' ? 'report2.critical' : 'report2.warning'),
+    }),
+    r.end
+      ? tr.t('report2.window', { start: time(r.start), end: time(r.end), minutes })
+      : tr.t('report2.open', { start: time(r.start), minutes }),
+  ];
+  if (r.change) {
+    const c = r.change;
+    lines.push(
+      tr.t('report2.change', {
+        text: [
+          c.kind === 'sync' && c.app
+            ? tr.t('issues.changeSync', { min: c.minutesBefore ?? 0, app: c.app })
+            : tr.t('issues.changeRolloutPlain', { min: c.minutesBefore ?? 0 }),
+          c.revision ? tr.t('issues.changeRev', { rev: c.revision }) : null,
+          c.image ? tr.t('issues.changeImage', { image: c.image }) : null,
+        ]
+          .filter(Boolean)
+          .join(', '),
+      }),
+    );
+  }
+  if (r.cause) {
+    lines.push(tr.t('report2.cause', { cause: r.cause }));
+  }
+  if (r.facts?.length) {
+    lines.push(tr.t('report2.facts'), ...r.facts.map((f) => `- ${f.label}: ${f.value}`));
+  }
+  lines.push(
+    r.actions.length > 0 ? tr.t('report2.actions') : tr.t('report2.noActions'),
+    ...r.actions.map((a) => `- ${time(a.at)} ${a.done} (${a.by})`),
+  );
+  if (r.silenced) {
+    lines.push(tr.t('report2.silenced'));
+  }
+  lines.push('', tr.t('report2.footer', { at: time(now.toISOString()) }));
+  return lines.join('\n');
 }

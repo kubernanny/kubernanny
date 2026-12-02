@@ -22,6 +22,7 @@ import {
   ClusterConfig,
   EventView,
   HistoryView,
+  IncidentReport,
   IncidentsView,
   IssueActionType,
   LogFeatures,
@@ -29,12 +30,15 @@ import {
   LogQuery,
   Logs,
   NetworkView,
+  NodeRisk,
   NodeView,
+  Rightsizing,
   SettingsPatch,
   SettingsView,
   Snapshot,
   StorageView,
   SyncOptions,
+  UpgradeCheck,
   WorkloadView,
 } from './agent.model';
 import { AgentError, InsecureTransportError } from './agent-error';
@@ -261,6 +265,30 @@ export class AgentClient {
     query: LogQuery,
   ): Promise<LogPage> {
     return this.call(cluster, 'GET', `/logs/search?${logParams(target, query)}`);
+  }
+
+  /** What losing each node would do; null from an agent without it. */
+  resilience(cluster: ClusterConfig): Promise<{ nodes: NodeRisk[] } | null> {
+    return this.call<{ nodes: NodeRisk[] }>(cluster, 'GET', '/resilience').catch(() => null);
+  }
+
+  /** Readiness for the next Kubernetes minor; null from an agent without it. */
+  upgradeCheck(cluster: ClusterConfig): Promise<UpgradeCheck | null> {
+    return this.call<UpgradeCheck>(cluster, 'GET', '/upgrade-check').catch(() => null);
+  }
+
+  /** Requests and limits against a week of use; null from an agent without it. */
+  rightsizing(cluster: ClusterConfig): Promise<Rightsizing | null> {
+    return this.call<Rightsizing>(cluster, 'GET', '/rightsizing').catch(() => null);
+  }
+
+  /** One incident with what is known about it, for a shared report. */
+  incidentReport(cluster: ClusterConfig, issueId: string, start: string): Promise<IncidentReport> {
+    return this.call(
+      cluster,
+      'GET',
+      `/incidents/report?${new URLSearchParams({ issue: issueId, start })}`,
+    );
   }
 
   /** Silences an issue for 1, 8, 24 or 168 hours: still shown, but no light, score or notification. */

@@ -139,7 +139,12 @@
                 <app-services-tab [groups]="view().groups" (open)="openModule($event)" />
               }
               @case ('nodes') {
-                <app-nodes-tab [nodes]="data.nodes()" [history]="data.history()" [now]="now()" />
+                <app-nodes-tab
+                  [nodes]="data.nodes()"
+                  [history]="data.history()"
+                  [now]="now()"
+                  [cluster]="c"
+                />
               }
               @case ('workloads') {
                 <app-workloads-tab

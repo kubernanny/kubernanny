@@ -17,10 +17,17 @@ import {
 } from '@ionic/angular/standalone';
 import { TranslocoDirective } from '@jsverse/transloco';
 
-import { ClusterConfig, Termination, Tone, WorkloadView } from '../../core/agent.model';
+import {
+  ClusterConfig,
+  Rightsizing,
+  Termination,
+  Tone,
+  WorkloadView,
+} from '../../core/agent.model';
 import { AgentClient, describeError } from '../../core/agent-client.service';
 import { Loadable } from '../../core/cluster-data.store';
 import { age, bytes, cores, relativeTime } from '../../core/format';
+import { copyText } from '../../core/share';
 import { LanguageService } from '../../i18n/language.service';
 import { Translator } from '../../i18n/translator';
 import { LogsModal } from '../../ui/logs-modal';
@@ -60,6 +67,42 @@ export interface WorkloadRow {
   }[];
   /** "Image" or "Images". */
   imagesTitle: string;
+}
+
+export interface SizingView {
+  /** "7 days: at most 180 MiB, CPU p95 31 m" */
+  week: string;
+  suggestions: { label: string; why: string; tone: Tone }[];
+  helm: string | null;
+}
+
+/** The rightsizing rows as the workload card shows them, by `<ns>/<kind>/<name>`. */
+export function sizingViews(r: Rightsizing | null, tr: Translator): Record<string, SizingView> {
+  const out: Record<string, SizingView> = {};
+  for (const row of r?.rows ?? []) {
+    out[`${row.namespace}/${row.kind}/${row.name}`] = {
+      week: tr.t('rightsizing.week', {
+        mem: bytes(row.memPeak, tr.lang),
+        cpu: (row.cpuP95Milli / 1000).toLocaleString(tr.lang === 'de' ? 'de-DE' : 'en-GB', {
+          maximumFractionDigits: 3,
+        }),
+      }),
+      suggestions: row.suggestions.map((s) => ({
+        label: tr.t(
+          s.what === 'memRequest'
+            ? 'rightsizing.memRequest'
+            : s.what === 'memLimit'
+              ? 'rightsizing.memLimit'
+              : 'rightsizing.cpuRequest',
+          { from: s.from, to: s.to },
+        ),
+        why: s.why,
+        tone: (s.what === 'memLimit' ? 'warning' : 'muted') as Tone,
+      })),
+      helm: row.helm,
+    };
+  }
+  return out;
 }
 
 /** A pod's name without its workload's name in front, when it starts with it. */
@@ -420,6 +463,23 @@ export function workloadGroups(
                         @for (x of r.resources; track x.label) {
                           <app-resource-bar [resource]="x.bar" [label]="x.label" [compact]="true" />
                         }
+                        @if (sizing()[r.key]; as sz) {
+                          <div class="sizing">
+                            <p class="week">{{ sz.week }}</p>
+                            @for (s of sz.suggestions; track s.label) {
+                              <p [class]="'suggest tone-' + s.tone">
+                                <strong>{{ s.label }}</strong> {{ s.why }}
+                              </p>
+                            }
+                            @if (sz.helm) {
+                              <pre>{{ sz.helm }}</pre>
+                              <button type="button" class="logs" (click)="copy(sz.helm)">
+                                <ion-icon name="copy-outline" aria-hidden="true" />
+                                {{ t('rightsizing.copy') }}
+                              </button>
+                            }
+                          </div>
+                        }
                       </div>
                     }
                     <div class="part">
@@ -684,6 +744,32 @@ export function workloadGroups(
     button.logs ion-icon {
       color: var(--accent);
     }
+    .sizing {
+      display: grid;
+      gap: 0.35rem;
+      margin-top: 0.4rem;
+      font-size: 0.8125rem;
+    }
+    .sizing p {
+      line-height: 1.4;
+    }
+    .sizing .week {
+      color: var(--mute);
+    }
+    .sizing .suggest.tone-warning strong {
+      color: var(--warn);
+    }
+    .sizing pre {
+      margin: 0.2rem 0 0;
+      padding: 0.5rem 0.7rem;
+      border-radius: var(--radius-s);
+      background: var(--raise);
+      font-size: 0.75rem;
+      overflow-x: auto;
+    }
+    .sizing button {
+      justify-self: start;
+    }
     button.sync-now {
       justify-self: start;
       margin: 0.2rem 0 0;
@@ -714,6 +800,11 @@ export class WorkloadsTab {
   /** After a sync, so the page reloads the status. */
   readonly changed = output<void>();
   readonly syncing = signal<string | null>(null);
+  private readonly rightsizing = signal<Rightsizing | null>(null);
+  /** Seven days of use against requests and limits, per workload key, where the agent has Prometheus. */
+  readonly sizing = computed<Record<string, SizingView>>(() =>
+    sizingViews(this.rightsizing(), this.language.translator()),
+  );
   private readonly alerts = inject(AlertController);
   private readonly toasts = inject(ToastController);
   readonly browse = signal(false);
@@ -726,6 +817,7 @@ export class WorkloadsTab {
       this.browse.set(false);
       if (cluster) {
         void this.client.logFeatures(cluster).then((f) => this.browse.set(f?.browse === true));
+        void this.client.rightsizing(cluster).then((r) => this.rightsizing.set(r));
       }
     });
   }
@@ -776,6 +868,16 @@ export class WorkloadsTab {
       this.syncing.set(null);
       this.changed.emit();
     }
+  }
+
+  async copy(text: string): Promise<void> {
+    const ok = await copyText(text);
+    const toast = await this.toasts.create({
+      message: this.language.translator().t(ok ? 'common.copied' : 'issues.copyFailed'),
+      duration: 2000,
+      position: 'bottom',
+    });
+    await toast.present();
   }
 
   async openLogs(row: WorkloadRow): Promise<void> {

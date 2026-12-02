@@ -14,6 +14,7 @@
     "rbac": "UPDATE_RBAC=1 UPDATE_DOCS=1 vitest run src/rbac.spec.ts src/permissions-doc.spec.ts",
     "docs:permissions": "UPDATE_DOCS=1 vitest run src/permissions-doc.spec.ts",
     "start:demo": "npm run build && DEMO=broken node dist/main.js",
+    "upstream:update": "node scripts/update-upstream.mjs && prettier --write src/data/upstream.generated.ts",
     "demo:export": "npm run build && node scripts/export-demo.mjs",
     "bundle": "rm -rf bundle && node scripts/bundle.mjs",
     "lint": "eslint .",

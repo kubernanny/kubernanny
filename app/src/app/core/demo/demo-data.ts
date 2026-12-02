@@ -9,10 +9,13 @@ import {
   LogPage,
   Logs,
   NetworkView,
+  NodeRisk,
   NodeView,
+  Rightsizing,
   SettingsView,
   Snapshot,
   StorageView,
+  UpgradeCheck,
   WorkloadView,
 } from '../agent.model';
 
@@ -45,6 +48,9 @@ export interface DemoData {
   logContext?: Record<string, LogPage>;
   logSearch?: Record<string, LogPage>;
   logWorkloads?: BrowseWorkload[];
+  resilience?: { nodes: NodeRisk[] };
+  upgradeCheck?: UpgradeCheck;
+  rightsizing?: Rightsizing;
   /** Recordings from agent 0.4 on. */
   incidents?: IncidentsView;
   backups?: BackupsView;
