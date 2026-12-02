@@ -1,6 +1,6 @@
 /**
  * One restore check round from the command line, for trying the prototype
- * against a THROWAWAY cluster (docs/backup-check/prototype.md), never a real one:
+ * against a THROWAWAY cluster (agent/src/backup-check/README.md), never a real one:
  *
  *   kubectl proxy --port 8001 &
  *   K8S_API_URL=http://127.0.0.1:8001 BACKUP_CHECK=on \
@@ -8,12 +8,13 @@
  *   BACKUP_CHECK_TARGETS='[{"namespace":"shop","cluster":"shop-db","objectStore":"store"}]' \
  *   node dist/backup-check/cli.js
  *
- * Prints one JSON result per target and exits 1 if any failed. `--sweep`
- * only deletes what earlier runs left in the sandbox.
+ * Runs the catalog check and then the restore for every target, prints each
+ * result as JSON and exits 1 if any failed. `--catalog-only` skips the
+ * restores; `--sweep` only deletes what earlier runs left in the sandbox.
  */
 import { KubeClient } from '../kube/kube-client';
 import { loadBackupCheckConfig } from './backup-check.service';
-import { remaining, runRestoreCheck, sweep } from './runner';
+import { remaining, runCatalogCheck, runRestoreCheck, sweep } from './runner';
 
 async function main(): Promise<number> {
   const config = loadBackupCheckConfig();
@@ -27,16 +28,31 @@ async function main(): Promise<number> {
     process.stdout.write(`${JSON.stringify({ remaining: await remaining(kube, config.sandbox) })}\n`);
     return 0;
   }
+  const log = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
+  const catalogOnly = process.argv.includes('--catalog-only');
   let failed = 0;
   for (const target of config.targets) {
-    const result = await runRestoreCheck(kube, target, {
+    const catalog = await runCatalogCheck(kube, target, {
       sandbox: config.sandbox,
-      timeoutMs: config.timeoutMinutes * 60_000,
-      pollMs: 5_000,
-      log: (line) => process.stderr.write(`${new Date().toISOString()} ${line}\n`),
+      timeoutMs: 5 * 60_000,
+      barmanImage: config.barmanImage,
+      maxAgeHours: config.maxBackupAgeHours,
+      log,
     });
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-    failed += result.ok ? 0 : 1;
+    process.stdout.write(`${JSON.stringify(catalog, null, 2)}\n`);
+    failed += catalog.ok ? 0 : 1;
+    if (catalogOnly || target.restore === false) {
+      continue;
+    }
+    const restore = await runRestoreCheck(kube, target, {
+      sandbox: config.sandbox,
+      timeoutMs: ((target.restore || {}).timeoutMinutes ?? config.timeoutMinutes) * 60_000,
+      pollMs: 5_000,
+      backupId: catalog.newestBackup?.id,
+      log,
+    });
+    process.stdout.write(`${JSON.stringify(restore, null, 2)}\n`);
+    failed += restore.ok || restore.stage === 'skipped' ? 0 : 1;
   }
   return failed > 0 ? 1 : 0;
 }

@@ -1,13 +1,19 @@
 import type { KubeClient } from '../kube/kube-client';
 import { KubeError } from '../kube/kube-client';
+import { catalogJob, catalogName, catalogStore, judgeCatalog, parseCatalog } from './catalog';
 import {
   archives,
+  BackupSource,
+  backupSource,
+  BarmanObjectStore,
   CnpgClusterLike,
+  imageOf,
   judgeVerify,
   LABEL_MANAGED,
   LABEL_RUN,
   MANAGED_BY,
   parseVerifyLog,
+  pullSecretsOf,
   recoveryCluster,
   recoveryProgress,
   refuseTarget,
@@ -15,6 +21,7 @@ import {
   restoreName,
   RestoreTarget,
   runId,
+  sizeGi,
   verifyJob,
 } from './plan';
 
@@ -32,6 +39,8 @@ export interface RunnerOptions {
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   log?: (line: string) => void;
+  /** Restore up to the end of this base backup only (`recoverTo: backup-end`); from the last catalog check. */
+  backupId?: string;
 }
 
 const CNPG = '/apis/postgresql.cnpg.io/v1';
@@ -118,6 +127,44 @@ export async function sweep(kube: RestoreKube, sandbox: string, run?: string): P
   }
 }
 
+interface Waiting {
+  deadline: number;
+  pollMs: number;
+  now: () => Date;
+  sleep: (ms: number) => Promise<void>;
+}
+
+/** Waits for a job to succeed and returns its newest pod's log; throws when it fails or runs out of time. */
+async function jobLog(kube: RestoreKube, sandbox: string, job: string, container: string, w: Waiting): Promise<string> {
+  const ns = enc(sandbox);
+  for (;;) {
+    const j = await getOrNull<JobLike>(kube, `/apis/batch/v1/namespaces/${ns}/jobs/${enc(job)}`);
+    if ((j?.status?.succeeded ?? 0) > 0) {
+      break;
+    }
+    const failed = j?.status?.conditions?.find((c) => c.type === 'Failed' && c.status === 'True');
+    if (failed) {
+      throw new Error(`job ${job} failed: ${failed.message ?? 'see its pod log'}`);
+    }
+    if (w.now().getTime() + w.pollMs > w.deadline) {
+      throw new Error(`job ${job} did not finish in time`);
+    }
+    await w.sleep(w.pollMs);
+  }
+  const pods =
+    (await kube.list<PodLike>(`/api/v1/namespaces/${ns}/pods?labelSelector=${selector({ 'job-name': job })}`)) ?? [];
+  const pod = pods
+    .sort((a, b) => (a.metadata.creationTimestamp ?? '').localeCompare(b.metadata.creationTimestamp ?? ''))
+    .pop();
+  if (!pod) {
+    throw new Error(`job ${job} has no pod to read`);
+  }
+  return kube.text(
+    `/api/v1/namespaces/${ns}/pods/${enc(pod.metadata.name)}/log?container=${enc(container)}`,
+    256 * 1024,
+  );
+}
+
 /**
  * One restore check of one CNPG cluster: restore into the sandbox, wait for
  * it, verify, and always clean up, whatever happened before. Never throws:
@@ -138,6 +185,7 @@ export async function runRestoreCheck(
   const name = restoreName(id);
   const ns = enc(opts.sandbox);
   const result: RestoreCheckResult = {
+    kind: 'restore',
     target: `${target.namespace}/${target.cluster}`,
     runId: id,
     startedAt: started.toISOString(),
@@ -161,7 +209,18 @@ export async function runRestoreCheck(
       result.error = refused;
       return result;
     }
-    const manifest = recoveryCluster(id, target, source!, opts.sandbox);
+    const settings = target.restore || {};
+    const size = sizeGi(target.storageSize ?? source!.spec?.storage?.size);
+    if (settings.maxSizeGi !== undefined && !(size <= settings.maxSizeGi)) {
+      result.stage = 'skipped';
+      result.error = `the source's volume (${Number.isFinite(size) ? `${Math.round(size)} GiB` : 'unknown size'}) is above maxSizeGi ${settings.maxSizeGi}`;
+      return result;
+    }
+    const backupId = settings.recoverTo === 'backup-end' ? opts.backupId : undefined;
+    if (settings.recoverTo === 'backup-end' && !backupId) {
+      log(`${result.target}: no backup id from a catalog check yet, restoring to the latest WAL instead`);
+    }
+    const manifest = recoveryCluster(id, target, source!, opts.sandbox, backupId);
     if (archives(manifest)) {
       // Cannot happen with recoveryCluster() as written; a guard against a later change.
       throw new Error('refusing to create a recovery cluster that could archive WAL');
@@ -202,34 +261,15 @@ export async function runRestoreCheck(
     }
     await kube.create(
       `/apis/batch/v1/namespaces/${ns}/jobs`,
-      verifyJob(id, target, { uid, image: cluster!.spec?.imageName }, opts.sandbox),
+      verifyJob(
+        id,
+        target,
+        { uid, image: cluster!.spec?.imageName, pullSecrets: cluster!.spec?.imagePullSecrets },
+        opts.sandbox,
+      ),
     );
-    for (;;) {
-      const job = await getOrNull<JobLike>(kube, `/apis/batch/v1/namespaces/${ns}/jobs/${name}-verify`);
-      if ((job?.status?.succeeded ?? 0) > 0) {
-        break;
-      }
-      const failed = job?.status?.conditions?.find((c) => c.type === 'Failed' && c.status === 'True');
-      if (failed) {
-        throw new Error(`verify job failed: ${failed.message ?? 'see its pod log'}`);
-      }
-      if (now().getTime() + pollMs > deadline) {
-        throw new Error('verify job did not finish in time');
-      }
-      await sleep(pollMs);
-    }
-    const pods =
-      (await kube.list<PodLike>(
-        `/api/v1/namespaces/${ns}/pods?labelSelector=${selector({ 'job-name': `${name}-verify` })}`,
-      )) ?? [];
-    const pod = pods
-      .sort((a, b) => (a.metadata.creationTimestamp ?? '').localeCompare(b.metadata.creationTimestamp ?? ''))
-      .pop();
-    if (!pod) {
-      throw new Error('the verify job has no pod to read');
-    }
     const out = parseVerifyLog(
-      await kube.text(`/api/v1/namespaces/${ns}/pods/${enc(pod.metadata.name)}/log?container=verify`, 256 * 1024),
+      await jobLog(kube, opts.sandbox, `${name}-verify`, 'verify', { deadline, pollMs, now, sleep }),
     );
     result.databases = out.databases;
     if (out.freshness) {
@@ -282,4 +322,114 @@ async function cleanup(
     }
     await o.sleep(o.pollMs);
   }
+}
+
+export interface CatalogOptions extends RunnerOptions {
+  /** Image with barman-cloud for an ObjectStore (plugin) source: the plugin's sidecar image. */
+  barmanImage: string;
+  /** Newest backup older than this fails the check. */
+  maxAgeHours: number;
+}
+
+/**
+ * The cheap check of one cluster: a job lists the backups in the object
+ * store, the agent judges the list, and the job is deleted again. No restore,
+ * no volume, a few seconds and a few MiB.
+ */
+export async function runCatalogCheck(
+  kube: RestoreKube,
+  target: RestoreTarget,
+  opts: CatalogOptions,
+): Promise<RestoreCheckResult> {
+  const now = opts.now ?? (() => new Date());
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const pollMs = opts.pollMs ?? 5_000;
+  const started = now();
+  const id = runId(started);
+  const result: RestoreCheckResult = {
+    kind: 'catalog',
+    target: `${target.namespace}/${target.cluster}`,
+    runId: id,
+    startedAt: started.toISOString(),
+    finishedAt: '',
+    durationSeconds: 0,
+    ok: false,
+    stage: 'catalog',
+    leftovers: [],
+  };
+  let created = false;
+  try {
+    const source = await getOrNull<CnpgClusterLike>(
+      kube,
+      `${CNPG}/namespaces/${enc(target.namespace)}/clusters/${enc(target.cluster)}`,
+    );
+    result.sourceLastBackup = source?.status?.lastSuccessfulBackup;
+    const refused = refuseTarget(target, opts.sandbox, source);
+    if (refused) {
+      result.stage = 'refused';
+      result.error = refused;
+      return result;
+    }
+    const from = backupSource(target, source!) as BackupSource;
+    const objectStore =
+      from.kind === 'plugin'
+        ? await getOrNull<{ spec?: { configuration?: BarmanObjectStore } }>(
+            kube,
+            `/apis/barmancloud.cnpg.io/v1/namespaces/${enc(opts.sandbox)}/objectstores/${enc(from.objectStore)}`,
+          )
+        : null;
+    const store = catalogStore(from, objectStore);
+    if (typeof store === 'string') {
+      result.stage = 'refused';
+      result.error = store;
+      return result;
+    }
+    const image = from.kind === 'in-tree' ? (imageOf(target, source!) ?? opts.barmanImage) : opts.barmanImage;
+    const pullSecrets = from.kind === 'in-tree' ? pullSecretsOf(target, source!) : [];
+    await kube.create(
+      `/apis/batch/v1/namespaces/${enc(opts.sandbox)}/jobs`,
+      catalogJob(id, target, store, from.serverName, image, opts.sandbox, pullSecrets),
+    );
+    created = true;
+    const backups = parseCatalog(
+      await jobLog(kube, opts.sandbox, catalogName(id), 'catalog', {
+        deadline: started.getTime() + opts.timeoutMs,
+        pollMs,
+        now,
+        sleep,
+      }),
+    );
+    if (!backups) {
+      throw new Error('could not read the backup list (output cut off or not JSON)');
+    }
+    const verdict = judgeCatalog(backups, now(), opts.maxAgeHours, result.sourceLastBackup);
+    result.newestBackup = verdict.newest;
+    result.backupCount = verdict.count;
+    if (!verdict.ok) {
+      throw new Error(verdict.error);
+    }
+    result.stage = 'done';
+    result.ok = true;
+  } catch (e) {
+    result.ok = false;
+    result.error = e instanceof Error ? e.message : String(e);
+    opts.log?.(`${result.target}: ${result.error}`);
+  } finally {
+    if (created) {
+      result.leftovers = await cleanup(kube, opts.sandbox, id, {
+        timeoutMs: opts.cleanupTimeoutMs ?? 60_000,
+        pollMs,
+        now,
+        sleep,
+      }).catch((e: unknown) => [`cleanup failed: ${e instanceof Error ? e.message : String(e)}`]);
+      if (result.leftovers.length > 0) {
+        result.ok = false;
+        result.error ??= `left behind: ${result.leftovers.join(', ')}`;
+      }
+    }
+    const finished = now();
+    result.finishedAt = finished.toISOString();
+    result.durationSeconds = Math.round((finished.getTime() - started.getTime()) / 1000);
+  }
+  return result;
 }

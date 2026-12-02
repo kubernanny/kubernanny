@@ -184,6 +184,7 @@ Every switch of `values.yaml` (a test fails when one is added without a row here
 | `ingress.enabled: false (default)` | yes |  |  |  | no Ingress object: the agent is reachable only inside the cluster (or through the relay) |
 | `logs.context: false` | yes |  | `GET /api/logs/context` answers 403: no logs around a problem (the `logs` action still reads a crashing pod) |  |  |
 | `logs.browse: false (default)` | yes |  | `GET /api/logs/workloads` and `/api/logs/search` answer 403: a device reads no logs but those of pods with a problem |  |  |
+| `backupCheck.enabled: false (default)` | yes | the Role `kubernanny-backup-check` in the sandbox namespace (create and delete CNPG Clusters and Jobs, list their pods and volumes, read their logs and ObjectStores, the ConfigMap `kubernanny-backup-check`) and the sandbox namespace itself |  |  | no restore checks (prototype, agent/src/backup-check/README.md): nothing is ever restored or created outside the agent's own namespace |
 | `serviceMonitor.enabled: false (default)` | yes |  |  |  | no ServiceMonitor; `/metrics` on port 9100 stays, without names |
 | `networkPolicy.enabled: true` | yes |  |  |  | adds a NetworkPolicy: port 8080 only from the ingress controller namespace, 9100 only from the monitoring namespace |
 | `networkPolicy.egress.enabled: true` | yes |  |  | everything except DNS, the API server, the monitoring namespace and the HTTPS rules below |  |

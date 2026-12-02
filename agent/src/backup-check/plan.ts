@@ -1,5 +1,5 @@
 /**
- * Restore check (prototype, off by default, docs/backup-check/): what to
+ * Restore check (prototype, off by default, agent/src/backup-check/README.md): what to
  * create in the sandbox namespace for one CloudNativePG cluster, and how to
  * read the result. Pure functions only; runner.ts does the I/O.
  *
@@ -17,11 +17,20 @@ export interface RestoreTarget {
   namespace: string;
   cluster: string;
   /**
-   * Name of a barman-cloud `ObjectStore` in the SANDBOX namespace that points at
-   * the source's backups (same destinationPath, read-only credentials). The
-   * operator provides it and its Secret; the agent never reads Secrets.
+   * Source backs up through the barman-cloud plugin: name of an `ObjectStore`
+   * in the SANDBOX namespace that points at the source's backups (same
+   * destinationPath, read-only credentials). Provided by the operator, like
+   * its Secret; the agent never reads Secrets.
    */
-  objectStore: string;
+  objectStore?: string;
+  /**
+   * Source backs up with the in-tree `spec.backup.barmanObjectStore`: the
+   * destination and endpoint are taken from the source, the credentials from
+   * this Secret in the SANDBOX namespace, with the same keys the source's
+   * Secret uses (read-only credentials recommended). Default: a Secret of the
+   * same name as the source's.
+   */
+  credentialsSecret?: string;
   /** The source's serverName in the object store; default: the source cluster's name. */
   serverName?: string;
   /** Volume size of the restored instance; default: the source's `spec.storage.size`. */
@@ -31,6 +40,41 @@ export interface RestoreTarget {
    * run in `database`, so the check can tell how fresh the restored data is.
    */
   freshness?: { database: string; sql: string };
+  /**
+   * The cheap check: read the backup catalog in the object store (a job with
+   * barman-cloud, no restore). Default every 24 h; `false` switches it off.
+   */
+  catalog?: { intervalHours?: number } | false;
+  /** The real restore. Default every 168 h (weekly); `false` switches it off. */
+  restore?: RestoreSettings | false;
+  /** Local time window (agent's TZ) in which checks may start, e.g. "10:00-14:00". Default: any time. */
+  window?: string;
+  /**
+   * PostgreSQL image for the restore and the catalog check (in-tree sources)
+   * and its pull secrets, which must exist in the sandbox. Default: the
+   * source's `imageName` and `imagePullSecrets`.
+   */
+  image?: string;
+  imagePullSecrets?: string[];
+}
+
+export interface RestoreSettings {
+  intervalHours?: number;
+  /** Restore and verify must end within this; default BACKUP_CHECK_TIMEOUT_MINUTES (60). */
+  timeoutMinutes?: number;
+  /** Storage class of the restored volume; default the source's. A cheap local class keeps the cost down. */
+  storageClass?: string;
+  /** Resources of the restored instance; default requests 100m CPU and 512Mi, limit 2Gi memory. */
+  resources?: { requests?: Record<string, string>; limits?: Record<string, string> };
+  /** Skip the restore (and say so) when the source's volume is larger than this, in GiB. */
+  maxSizeGi?: number;
+  /**
+   * `latest` (default): replay every archived WAL segment, so the check covers
+   * the WAL archive too. `backup-end`: stop as soon as the newest base backup
+   * is consistent (needs the catalog check's backup id): faster, but leaves
+   * the WAL archive untested.
+   */
+  recoverTo?: 'latest' | 'backup-end';
 }
 
 /** The fields of a CNPG Cluster the check reads. */
@@ -44,8 +88,10 @@ export interface CnpgClusterLike {
   };
   spec?: {
     imageName?: string;
+    imagePullSecrets?: { name: string }[];
     storage?: { size?: string; storageClass?: string };
-    backup?: unknown;
+    postgresql?: { parameters?: Record<string, string> };
+    backup?: { barmanObjectStore?: BarmanObjectStore } | null;
     plugins?: { name: string; isWALArchiver?: boolean; parameters?: Record<string, string> }[];
   };
   status?: {
@@ -55,6 +101,30 @@ export interface CnpgClusterLike {
     lastSuccessfulBackup?: string;
   };
 }
+
+/** The in-tree object store of a CNPG Cluster, as far as a restore needs it. */
+export interface BarmanObjectStore {
+  destinationPath: string;
+  endpointURL?: string;
+  serverName?: string;
+  endpointCA?: { name: string; key: string };
+  s3Credentials?: Record<string, { name: string; key: string } | boolean | undefined>;
+  azureCredentials?: unknown;
+  googleCredentials?: unknown;
+}
+
+/**
+ * Settings PostgreSQL requires to be at least the source's while it replays
+ * WAL ("insufficient parameter settings" otherwise): a source with
+ * max_connections 200 cannot be restored into CNPG's default of 100.
+ */
+export const RECOVERY_FLOOR_PARAMETERS = [
+  'max_connections',
+  'max_worker_processes',
+  'max_wal_senders',
+  'max_prepared_transactions',
+  'max_locks_per_transaction',
+] as const;
 
 export const MANAGED_BY = 'kubernanny-backup-check';
 export const LABEL_MANAGED = 'app.kubernetes.io/managed-by';
@@ -98,46 +168,154 @@ export function refuseTarget(target: RestoreTarget, sandbox: string, source: Cnp
   if (source.metadata.labels?.[LABEL_MANAGED] === MANAGED_BY) {
     return `${target.namespace}/${target.cluster} is a restore check cluster itself`;
   }
+  const store = backupSource(target, source);
+  if (typeof store === 'string') {
+    return store;
+  }
   return null;
 }
 
+/** Where the backups are and how the sandbox reaches them, or why it cannot. */
+export type BackupSource =
+  | { kind: 'plugin'; objectStore: string; serverName: string }
+  | { kind: 'in-tree'; store: BarmanObjectStore; serverName: string };
+
+export function backupSource(target: RestoreTarget, source: CnpgClusterLike): BackupSource | string {
+  const plugin = source.spec?.plugins?.find((p) => p.name === BARMAN_PLUGIN);
+  const inTree = source.spec?.backup?.barmanObjectStore;
+  if (target.objectStore) {
+    return {
+      kind: 'plugin',
+      objectStore: target.objectStore,
+      serverName: target.serverName ?? plugin?.parameters?.serverName ?? target.cluster,
+    };
+  }
+  if (inTree?.destinationPath) {
+    if (inTree.azureCredentials || inTree.googleCredentials || !inTree.s3Credentials) {
+      return 'only S3 object stores are supported by the prototype';
+    }
+    const secret = target.credentialsSecret;
+    const s3: Record<string, { name: string; key: string } | boolean | undefined> = {};
+    for (const [k, v] of Object.entries(inTree.s3Credentials)) {
+      s3[k] = typeof v === 'object' && v ? { name: secret ?? v.name, key: v.key } : v;
+    }
+    return {
+      kind: 'in-tree',
+      store: {
+        destinationPath: inTree.destinationPath,
+        ...(inTree.endpointURL ? { endpointURL: inTree.endpointURL } : {}),
+        ...(inTree.endpointCA ? { endpointCA: inTree.endpointCA } : {}),
+        s3Credentials: s3,
+      },
+      serverName: target.serverName ?? inTree.serverName ?? target.cluster,
+    };
+  }
+  if (plugin) {
+    return `${target.namespace}/${target.cluster} backs up through the barman-cloud plugin: name an ObjectStore in the sandbox (objectStore)`;
+  }
+  return `${target.namespace}/${target.cluster} has no object store backup to restore from`;
+}
+
+/** The image a restore or catalog job runs: the target's override, else the source's. */
+export function imageOf(target: RestoreTarget, source: CnpgClusterLike): string | undefined {
+  return target.image ?? source.spec?.imageName;
+}
+
+/** Pull secrets for that image, by name; they must exist in the sandbox. */
+export function pullSecretsOf(target: RestoreTarget, source: CnpgClusterLike): { name: string }[] {
+  return target.imagePullSecrets
+    ? target.imagePullSecrets.map((name) => ({ name }))
+    : (source.spec?.imagePullSecrets ?? []);
+}
+
+/** The source's values of RECOVERY_FLOOR_PARAMETERS, so the restore does not stop on them. */
+export function recoveryParameters(source: CnpgClusterLike): Record<string, string> {
+  const params = source.spec?.postgresql?.parameters ?? {};
+  const out: Record<string, string> = {};
+  for (const name of RECOVERY_FLOOR_PARAMETERS) {
+    if (params[name] !== undefined) {
+      out[name] = params[name];
+    }
+  }
+  return out;
+}
+
+/** Size in GiB of a Kubernetes quantity like "50Gi", "500Mi", "1Ti" or "20G"; NaN if unreadable. */
+export function sizeGi(quantity: string | undefined): number {
+  const m = /^(\d+(?:\.\d+)?)(Ki|Mi|Gi|Ti|K|M|G|T)?$/.exec(quantity?.trim() ?? '');
+  if (!m) {
+    return Number.NaN;
+  }
+  const factor: Record<string, number> = {
+    Ki: 1 / 1024 ** 2,
+    Mi: 1 / 1024,
+    Gi: 1,
+    Ti: 1024,
+    K: 1e3 / 1024 ** 3,
+    M: 1e6 / 1024 ** 3,
+    G: 1e9 / 1024 ** 3,
+    T: 1e12 / 1024 ** 3,
+  };
+  return Number(m[1]) * (m[2] ? factor[m[2]] : 1 / 1024 ** 3);
+}
+
 /**
- * The recovery Cluster for the sandbox. One instance, the source's image,
- * bootstrapped from the object store through the barman-cloud plugin, with
- * superuser access so the verify job can read every database. Deliberately
- * no `backup` and no `plugins`: it archives nothing, anywhere.
+ * The recovery Cluster for the sandbox. One instance, the source's image and
+ * pull secrets, the parameters PostgreSQL needs at least as high as the
+ * source's for WAL replay, bootstrapped from the source's object store
+ * (plugin or in-tree), with superuser access so the verify job can read every
+ * database. Deliberately no `backup` and no `plugins`: it archives nothing.
  */
 export function recoveryCluster(
   id: string,
   target: RestoreTarget,
   source: CnpgClusterLike,
   sandbox: string,
+  backupId?: string,
 ): Record<string, unknown> {
+  const from = backupSource(target, source);
+  if (typeof from === 'string') {
+    throw new Error(from);
+  }
+  const settings = target.restore || {};
   const size = target.storageSize ?? source.spec?.storage?.size ?? '1Gi';
   const storage: Record<string, unknown> = { size };
-  if (source.spec?.storage?.storageClass) {
-    storage.storageClass = source.spec.storage.storageClass;
+  const storageClass = settings.storageClass ?? source.spec?.storage?.storageClass;
+  if (storageClass) {
+    storage.storageClass = storageClass;
   }
-  const serverName =
-    target.serverName ??
-    source.spec?.plugins?.find((p) => p.name === BARMAN_PLUGIN)?.parameters?.serverName ??
-    target.cluster;
+  const origin =
+    from.kind === 'plugin'
+      ? {
+          name: 'origin',
+          plugin: {
+            name: BARMAN_PLUGIN,
+            parameters: { barmanObjectName: from.objectStore, serverName: from.serverName },
+          },
+        }
+      : { name: 'origin', barmanObjectStore: { ...from.store, serverName: from.serverName } };
+  const parameters = recoveryParameters(source);
   return {
     apiVersion: 'postgresql.cnpg.io/v1',
     kind: 'Cluster',
     metadata: { name: restoreName(id), namespace: sandbox, labels: labels(id, target) },
     spec: {
       instances: 1,
-      ...(source.spec?.imageName ? { imageName: source.spec.imageName } : {}),
+      ...(imageOf(target, source) ? { imageName: imageOf(target, source) } : {}),
+      ...(pullSecretsOf(target, source).length ? { imagePullSecrets: pullSecretsOf(target, source) } : {}),
+      ...(Object.keys(parameters).length ? { postgresql: { parameters } } : {}),
       enableSuperuserAccess: true,
       storage,
-      bootstrap: { recovery: { source: 'origin' } },
-      externalClusters: [
-        {
-          name: 'origin',
-          plugin: { name: BARMAN_PLUGIN, parameters: { barmanObjectName: target.objectStore, serverName } },
+      // Requests small so it fits next to production; the limit keeps a runaway restore from starving a node.
+      resources: settings.resources ?? { requests: { cpu: '100m', memory: '512Mi' }, limits: { memory: '2Gi' } },
+      bootstrap: {
+        recovery: {
+          source: 'origin',
+          // Only with a backup id: CNPG needs one for targetImmediate.
+          ...(backupId ? { recoveryTarget: { backupID: backupId, targetImmediate: true } } : {}),
         },
-      ],
+      },
+      externalClusters: [origin],
       inheritedMetadata: { labels: labels(id, target) },
     },
   };
@@ -207,7 +385,7 @@ export function verifyScript(target: RestoreTarget): string {
 export function verifyJob(
   id: string,
   target: RestoreTarget,
-  cluster: { uid: string; image?: string },
+  cluster: { uid: string; image?: string; pullSecrets?: { name: string }[] },
   sandbox: string,
 ): Record<string, unknown> {
   const name = restoreName(id);
@@ -232,6 +410,7 @@ export function verifyJob(
         spec: {
           restartPolicy: 'Never',
           automountServiceAccountToken: false,
+          ...(cluster.pullSecrets?.length ? { imagePullSecrets: cluster.pullSecrets } : {}),
           securityContext: { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } },
           containers: [
             {
@@ -306,6 +485,8 @@ export function parseVerifyLog(log: string): VerifyOutput {
 
 /** What one check found. Kept in the status ConfigMap and shown by the CLI. */
 export interface RestoreCheckResult {
+  /** `catalog`: the backup list in the object store was read; `restore`: a real restore. */
+  kind: 'catalog' | 'restore';
   target: string;
   runId: string;
   startedAt: string;
@@ -313,7 +494,7 @@ export interface RestoreCheckResult {
   durationSeconds: number;
   ok: boolean;
   /** Where it stopped: restore, verify, cleanup, or done. */
-  stage: 'refused' | 'restore' | 'verify' | 'done';
+  stage: 'refused' | 'skipped' | 'catalog' | 'restore' | 'verify' | 'done';
   error?: string;
   /** Seconds from creating the recovery cluster to Ready. */
   restoreSeconds?: number;
@@ -321,6 +502,9 @@ export interface RestoreCheckResult {
   /** Newest timestamp in the restored data (freshness query), and its age at the end of the check. */
   freshness?: string;
   freshnessAgeHours?: number;
+  /** Catalog check: the newest completed backup in the object store, and how many there are. */
+  newestBackup?: { id: string; endedAt?: string; ageHours?: number };
+  backupCount?: number;
   /** The source's last successful backup according to CNPG, for comparison. */
   sourceLastBackup?: string;
   /** Objects of this run still present after cleanup ("kind/name"); empty means nothing was left behind. */

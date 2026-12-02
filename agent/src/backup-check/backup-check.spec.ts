@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { KubeError } from '../kube/kube-client';
 import { loadBackupCheckConfig, mergeStatus, parseTargets } from './backup-check.service';
+import { CATALOG_END, judgeCatalog, parseCatalog } from './catalog';
 import {
   archives,
+  backupSource,
   CnpgClusterLike,
   END_MARKER,
   LABEL_MANAGED,
@@ -14,10 +16,12 @@ import {
   refuseTarget,
   RestoreCheckResult,
   RestoreTarget,
+  sizeGi,
   verifyJob,
   verifyScript,
 } from './plan';
-import { RestoreKube, runRestoreCheck } from './runner';
+import { RestoreKube, runCatalogCheck, runRestoreCheck } from './runner';
+import { dueChecks, inWindow, minuteOfDay } from './schedule';
 
 const SANDBOX = 'kubernanny-restore-test';
 const TARGET: RestoreTarget = { namespace: 'shop', cluster: 'shop-db', objectStore: 'store' };
@@ -56,6 +60,7 @@ interface Obj {
 class FakeApi implements RestoreKube {
   readonly objects = new Map<string, Obj>();
   readonly writes: { verb: string; path: string }[] = [];
+  readonly created: Obj[] = [];
   /** Gets of the recovery cluster before it reports healthy; Infinity = never. */
   readyAfter = 2;
   /** What the verify pod prints. */
@@ -123,6 +128,7 @@ class FakeApi implements RestoreKube {
     const o = structuredClone(body) as Obj;
     o.metadata.uid = `uid-${++this.uid}`;
     this.objects.set(`${path}/${o.metadata.name}`, o);
+    this.created.push(o);
     if (path.endsWith('/clusters')) {
       // CNPG makes the instance pod and its volume, labelled through inheritedMetadata.
       const labels = (o.spec as { inheritedMetadata: { labels: Record<string, string> } }).inheritedMetadata.labels;
@@ -153,7 +159,19 @@ class FakeApi implements RestoreKube {
     return Promise.resolve();
   }
 
+  /** What the catalog job prints (barman-cloud-backup-list --format json). */
+  catalogLog = `${JSON.stringify({
+    backups_list: [
+      { backup_id: '20261130T020000', status: 'DONE', end_time: 'Mon Nov 30 02:04:11 2026' },
+      { backup_id: '20261201T020000', status: 'DONE', end_time: 'Tue Dec  1 02:04:09 2026' },
+      { backup_id: '20261202T020000', status: 'FAILED', end_time: 'Wed Dec  2 02:01:00 2026' },
+    ],
+  })}\n${CATALOG_END}\n`;
+
   text(path: string): Promise<string> {
+    if (path.includes('/pods/kn-cat-')) {
+      return Promise.resolve(this.catalogLog);
+    }
     return path.includes('-verify-') ? Promise.resolve(this.verifyLog) : this.notFound(path);
   }
 
@@ -349,14 +367,19 @@ describe('restore check: settings and status', () => {
     expect(on).toMatchObject({
       enabled: true,
       sandbox: SANDBOX,
-      intervalHours: 168,
       timeoutMinutes: 60,
+      maxBackupAgeHours: 26,
       targets: [TARGET],
     });
   });
 
   it('refuses malformed targets and a target in the sandbox', () => {
-    expect(() => parseTargets('[{"namespace":"shop"}]')).toThrow(/must be a JSON list/);
+    expect(() => parseTargets('[{"namespace":"shop"}]')).toThrow(/needs namespace and cluster/);
+    expect(() => parseTargets(JSON.stringify([{ ...TARGET, window: '1-5' }]))).toThrow(/window/);
+    expect(() => parseTargets(JSON.stringify([{ ...TARGET, restore: { recoverTo: 'yesterday' } }]))).toThrow(
+      /recoverTo/,
+    );
+    expect(() => parseTargets(JSON.stringify([{ ...TARGET, catalog: { intervalHours: 0 } }]))).toThrow(/intervalHours/);
     expect(() => parseTargets('nope')).toThrow(/not valid JSON/);
     expect(() =>
       loadBackupCheckConfig({
@@ -367,9 +390,272 @@ describe('restore check: settings and status', () => {
   });
 
   it('keeps the last success when a later check fails', () => {
-    const ok = { target: 'shop/shop-db', ok: true, runId: 'a' } as RestoreCheckResult;
-    const bad = { target: 'shop/shop-db', ok: false, runId: 'b' } as RestoreCheckResult;
-    const status = mergeStatus(mergeStatus(null, ok), bad);
-    expect(status.targets['shop/shop-db']).toEqual({ last: bad, lastSuccess: ok });
+    const ok = { kind: 'restore', target: 'shop/shop-db', ok: true, runId: 'a' } as RestoreCheckResult;
+    const bad = { kind: 'restore', target: 'shop/shop-db', ok: false, runId: 'b' } as RestoreCheckResult;
+    const cat = { kind: 'catalog', target: 'shop/shop-db', ok: true, runId: 'c' } as RestoreCheckResult;
+    const status = mergeStatus(mergeStatus(mergeStatus(null, ok), bad), cat);
+    expect(status.targets['shop/shop-db']).toEqual({
+      restore: { last: bad, lastSuccess: ok },
+      catalog: { last: cat, lastSuccess: cat },
+    });
+  });
+});
+
+/** Like pantrist-api in the maintainer's cluster: in-tree barmanObjectStore, own image, max_connections 200. */
+const IN_TREE: CnpgClusterLike = {
+  metadata: { name: 'api-pg', namespace: 'default', uid: 'u-api' },
+  spec: {
+    imageName: 'ghcr.io/example/cnpg-postgis:18-system-trixie',
+    imagePullSecrets: [{ name: 'ghcr-login-secret' }],
+    storage: { size: '50Gi', storageClass: 'local-path' },
+    postgresql: { parameters: { max_connections: '200', shared_buffers: '1GB', wal_compression: 'on' } },
+    backup: {
+      barmanObjectStore: {
+        destinationPath: 's3://backups/cnpg/api/',
+        endpointURL: 'https://s3.example.com',
+        s3Credentials: {
+          accessKeyId: { name: 'api-secret', key: 'S3_ACCESS_KEY_ID' },
+          secretAccessKey: { name: 'api-secret', key: 'S3_SECRET_ACCESS_KEY' },
+        },
+      },
+    },
+  },
+  status: { phase: 'Cluster in healthy state', lastSuccessfulBackup: '2026-12-01T02:04:09Z' },
+};
+const IN_TREE_TARGET: RestoreTarget = {
+  namespace: 'default',
+  cluster: 'api-pg',
+  credentialsSecret: 'api-backup-readonly',
+};
+
+describe('restore check: in-tree object store', () => {
+  it('restores from the source store with the sandbox Secret, its image, pull secret and replay parameters', () => {
+    const c = recoveryCluster('abc', IN_TREE_TARGET, IN_TREE, SANDBOX) as { spec: Record<string, unknown> };
+    expect(c.spec.externalClusters).toEqual([
+      {
+        name: 'origin',
+        barmanObjectStore: {
+          destinationPath: 's3://backups/cnpg/api/',
+          endpointURL: 'https://s3.example.com',
+          serverName: 'api-pg',
+          s3Credentials: {
+            accessKeyId: { name: 'api-backup-readonly', key: 'S3_ACCESS_KEY_ID' },
+            secretAccessKey: { name: 'api-backup-readonly', key: 'S3_SECRET_ACCESS_KEY' },
+          },
+        },
+      },
+    ]);
+    expect(c.spec.imagePullSecrets).toEqual([{ name: 'ghcr-login-secret' }]);
+    // Only what WAL replay needs; shared_buffers stays at the default so the restore stays small.
+    expect(c.spec.postgresql).toEqual({ parameters: { max_connections: '200' } });
+    expect(c.spec.backup).toBeUndefined();
+    expect(archives(c)).toBe(false);
+  });
+
+  it('takes image, pull secrets and resources from the target when it names them', () => {
+    const c = recoveryCluster(
+      'abc',
+      {
+        ...IN_TREE_TARGET,
+        image: 'pg:own',
+        imagePullSecrets: ['sandbox-pull'],
+        restore: { resources: { limits: { memory: '6Gi' } } },
+      },
+      IN_TREE,
+      SANDBOX,
+    ) as { spec: Record<string, unknown> };
+    expect(c.spec.imageName).toBe('pg:own');
+    expect(c.spec.imagePullSecrets).toEqual([{ name: 'sandbox-pull' }]);
+    expect(c.spec.resources).toEqual({ limits: { memory: '6Gi' } });
+  });
+
+  it('restores only to the end of the newest base backup when asked to', () => {
+    const c = recoveryCluster(
+      'abc',
+      { ...IN_TREE_TARGET, restore: { recoverTo: 'backup-end' } },
+      IN_TREE,
+      SANDBOX,
+      '20261201T020000',
+    ) as {
+      spec: { bootstrap: { recovery: Record<string, unknown> } };
+    };
+    expect(c.spec.bootstrap.recovery.recoveryTarget).toEqual({ backupID: '20261201T020000', targetImmediate: true });
+  });
+
+  it('says why a source cannot be reached', () => {
+    expect(backupSource({ namespace: 'shop', cluster: 'shop-db' }, SOURCE)).toContain('name an ObjectStore');
+    expect(backupSource(TARGET, SOURCE)).toMatchObject({ kind: 'plugin', serverName: 'shop-db-v2' });
+    expect(backupSource({ namespace: 'a', cluster: 'b' }, { metadata: { name: 'b' } })).toContain(
+      'no object store backup',
+    );
+    expect(
+      backupSource(IN_TREE_TARGET, {
+        ...IN_TREE,
+        spec: { backup: { barmanObjectStore: { destinationPath: 'https://x', azureCredentials: {} } } },
+      }),
+    ).toContain('only S3');
+  });
+
+  it('skips the restore of a source above maxSizeGi without creating anything', async () => {
+    const api = new FakeApi();
+    api.objects.set('/apis/postgresql.cnpg.io/v1/namespaces/default/clusters/api-pg', IN_TREE as Obj);
+    const result = await run(api, { ...IN_TREE_TARGET, restore: { maxSizeGi: 20 } });
+    expect(result).toMatchObject({ ok: false, stage: 'skipped' });
+    expect(result.error).toContain('50 GiB');
+    expect(api.writes).toEqual([]);
+  });
+
+  it('reads Kubernetes sizes', () => {
+    expect(sizeGi('50Gi')).toBe(50);
+    expect(sizeGi('512Mi')).toBe(0.5);
+    expect(sizeGi('1Ti')).toBe(1024);
+    expect(Math.round(sizeGi('20G'))).toBe(19);
+    expect(sizeGi('lots')).toBeNaN();
+  });
+});
+
+describe('restore check: catalog', () => {
+  const NOW = new Date('2026-12-02T10:00:00Z');
+
+  it('reads barman-cloud-backup-list and treats zoneless times as UTC', () => {
+    const backups = parseCatalog(new FakeApi().catalogLog);
+    expect(backups).toEqual([
+      { id: '20261130T020000', status: 'DONE', endedAt: '2026-11-30T02:04:11.000Z' },
+      { id: '20261201T020000', status: 'DONE', endedAt: '2026-12-01T02:04:09.000Z' },
+      { id: '20261202T020000', status: 'FAILED', endedAt: '2026-12-02T02:01:00.000Z' },
+    ]);
+    expect(parseCatalog('{"backups_list": []}')).toBeNull();
+  });
+
+  it('judges the newest completed backup, its age and whether CNPG agrees', () => {
+    const backups = parseCatalog(new FakeApi().catalogLog)!;
+    expect(judgeCatalog(backups, NOW, 48, '2026-12-01T02:04:09Z')).toMatchObject({
+      ok: true,
+      count: 2,
+      newest: { id: '20261201T020000', ageHours: 31.9 },
+    });
+    // 32 h with the CNPG module's 26 h limit:
+    expect(judgeCatalog(backups, NOW, 26).error).toContain('31.9 h old (limit 26 h)');
+    expect(judgeCatalog(backups, NOW, 48, '2026-12-02T02:05:00Z').error).toContain('CNPG reports a backup');
+    expect(judgeCatalog([], NOW, 26).error).toBe('no completed backup in the object store');
+  });
+
+  it('runs as a job with the sandbox Secret, the source image and pull secret, and cleans up', async () => {
+    const api = new FakeApi();
+    api.objects.set('/apis/postgresql.cnpg.io/v1/namespaces/default/clusters/api-pg', IN_TREE as Obj);
+    const result = await runCatalogCheck(api, IN_TREE_TARGET, {
+      sandbox: SANDBOX,
+      timeoutMs: 5 * 60_000,
+      pollMs: 1000,
+      barmanImage: 'sidecar',
+      maxAgeHours: 48,
+      ...clock(Date.parse('2026-12-02T10:00:00Z')),
+    });
+    expect(result).toMatchObject({ kind: 'catalog', ok: true, stage: 'done', backupCount: 2, leftovers: [] });
+    expect(result.newestBackup?.id).toBe('20261201T020000');
+    const job = api.created.find((o) => o.metadata.name.startsWith('kn-cat-')) as unknown as {
+      spec: {
+        template: {
+          spec: { imagePullSecrets: unknown; containers: { image: string; env: unknown[]; command: string[] }[] };
+        };
+      };
+    };
+    const pod = job.spec.template.spec;
+    expect(pod.containers[0].image).toBe(IN_TREE.spec!.imageName);
+    expect(pod.imagePullSecrets).toEqual([{ name: 'ghcr-login-secret' }]);
+    expect(pod.containers[0].env).toContainEqual({
+      name: 'AWS_ACCESS_KEY_ID',
+      valueFrom: { secretKeyRef: { name: 'api-backup-readonly', key: 'S3_ACCESS_KEY_ID' } },
+    });
+    expect(pod.containers[0].command[2]).toContain(
+      `'--endpoint-url' 'https://s3.example.com' 's3://backups/cnpg/api/' 'api-pg'`,
+    );
+    for (const w of api.writes) {
+      expect(w.path).toContain(`/namespaces/${SANDBOX}/`);
+    }
+    expect(api.leftovers()).toEqual([]);
+  });
+
+  it('reads a plugin source through the ObjectStore in the sandbox, with the sidecar image', async () => {
+    const api = new FakeApi();
+    api.objects.set(`/apis/barmancloud.cnpg.io/v1/namespaces/${SANDBOX}/objectstores/store`, {
+      metadata: { name: 'store' },
+      spec: {
+        configuration: {
+          destinationPath: 's3://backups/shop/',
+          s3Credentials: { accessKeyId: { name: 'ro', key: 'id' }, secretAccessKey: { name: 'ro', key: 'key' } },
+        },
+      },
+    });
+    const result = await runCatalogCheck(api, TARGET, {
+      sandbox: SANDBOX,
+      timeoutMs: 5 * 60_000,
+      pollMs: 1000,
+      barmanImage: 'sidecar:1',
+      maxAgeHours: 48,
+      ...clock(),
+    });
+    expect(result.ok).toBe(true);
+    const job = api.created.find((o) => o.metadata.name.startsWith('kn-cat-')) as unknown as {
+      spec: { template: { spec: { containers: { image: string; command: string[] }[] } } };
+    };
+    expect(job.spec.template.spec.containers[0].image).toBe('sidecar:1');
+    expect(job.spec.template.spec.containers[0].command[2]).toContain(`'s3://backups/shop/' 'shop-db-v2'`);
+  });
+
+  it('refuses a plugin source whose ObjectStore is missing in the sandbox', async () => {
+    const api = new FakeApi();
+    const result = await runCatalogCheck(api, TARGET, {
+      sandbox: SANDBOX,
+      timeoutMs: 60_000,
+      barmanImage: 'sidecar',
+      maxAgeHours: 26,
+      ...clock(),
+    });
+    expect(result).toMatchObject({ ok: false, stage: 'refused' });
+    expect(api.writes).toEqual([]);
+  });
+});
+
+describe('restore check: schedule', () => {
+  const at = (iso: string) => new Date(iso);
+
+  it('opens windows in the agent time zone, also across midnight', () => {
+    expect(minuteOfDay(at('2026-12-02T23:30:00Z'), 'Europe/Berlin')).toBe(30);
+    expect(inWindow('22:00-04:00', at('2026-12-02T23:30:00Z'), 'Europe/Berlin')).toBe(true);
+    expect(inWindow('22:00-04:00', at('2026-12-02T12:00:00Z'), 'Europe/Berlin')).toBe(false);
+    expect(inWindow('10:00-14:00', at('2026-12-02T10:30:00Z'))).toBe(true);
+    expect(inWindow(undefined, at('2026-12-02T10:30:00Z'))).toBe(true);
+  });
+
+  it('runs the catalog daily and the restore weekly by default, each kind on its own clock', () => {
+    const now = at('2026-12-02T10:00:00Z');
+    expect(dueChecks([TARGET], null, now).map((d) => d.kind)).toEqual(['catalog', 'restore']);
+    const status = {
+      v: 1 as const,
+      targets: {
+        'shop/shop-db': {
+          catalog: { last: { startedAt: '2026-12-01T12:00:00Z' } as RestoreCheckResult },
+          restore: { last: { startedAt: '2026-11-28T10:00:00Z' } as RestoreCheckResult },
+        },
+      },
+    };
+    // Catalog 22 h ago: not yet. Restore 4 days ago: not yet.
+    expect(dueChecks([TARGET], status, now)).toEqual([]);
+    expect(dueChecks([TARGET], status, at('2026-12-05T10:00:00Z')).map((d) => d.kind)).toEqual(['catalog', 'restore']);
+  });
+
+  it('honours per-target intervals, switched-off kinds and the window', () => {
+    const now = at('2026-12-02T10:00:00Z');
+    const targets: RestoreTarget[] = [
+      { ...TARGET, cluster: 'small', restore: { intervalHours: 24 } },
+      { ...TARGET, cluster: 'big', restore: false, catalog: { intervalHours: 6 } },
+      { ...TARGET, cluster: 'night', window: '01:00-05:00' },
+    ];
+    expect(dueChecks(targets, null, now).map((d) => `${d.target.cluster}:${d.kind}`)).toEqual([
+      'small:catalog',
+      'big:catalog',
+      'small:restore',
+    ]);
   });
 });
