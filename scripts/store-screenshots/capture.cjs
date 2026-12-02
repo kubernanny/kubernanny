@@ -14,7 +14,7 @@ const errors = [];
 
 const LANGUAGES = {
   'en-US': { browser: 'en-US', labels: { ...LABELS.en, overview: 'Overview' } },
-  'de-DE': { browser: 'de-DE', labels: { ...LABELS.en, ...LABELS.de, overview: 'Lage', restarted: 'Mit Neustarts' } },
+  'de-DE': { browser: 'de-DE', labels: { ...LABELS.en, ...LABELS.de, overview: 'Übersicht', restarted: 'Mit Neustarts' } },
 };
 
 /** The screens, in store order. Their headlines are in frame/texts.cjs. */
