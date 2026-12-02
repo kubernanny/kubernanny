@@ -1,5 +1,5 @@
 /**
- * Restore check (prototype, off by default, agent/src/backup-check/README.md): what to
+ * Restore check (prototype, off by default, docs/BACKUP-CHECK.md): what to
  * create in the sandbox namespace for one CloudNativePG cluster, and how to
  * read the result. Pure functions only; runner.ts does the I/O.
  *

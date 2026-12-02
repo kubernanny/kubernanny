@@ -9,7 +9,7 @@
 {{- end }}
 {{- end }}
 {{- if .Values.backupCheck.createNamespace }}
-# The sandbox of the restore check (prototype, agent/src/backup-check/README.md).
+# The sandbox of the restore check (prototype, docs/BACKUP-CHECK.md).
 apiVersion: v1
 kind: Namespace
 metadata:

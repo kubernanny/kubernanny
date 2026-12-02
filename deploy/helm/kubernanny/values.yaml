@@ -109,7 +109,7 @@ logs:
 # gets write access ONLY in the sandbox namespace and never reads Secrets:
 # put READ-ONLY object store credentials for each target into the sandbox
 # yourself (a Secret, or for plugin sources an ObjectStore with its Secret).
-# Docs: agent/src/backup-check/README.md.
+# Docs: docs/BACKUP-CHECK.md.
 backupCheck:
   enabled: false
   # Created by the chart unless createNamespace is false. Must not hold anything else.
@@ -117,6 +117,11 @@ backupCheck:
   createNamespace: true
   # Default time limit of one restore, minutes.
   timeoutMinutes: 60
+  # A failed check is an issue in the app and is notified like any other
+  # (switch the module "Backup check" off in the app to pause it). With
+  # successHint, every successful restore also shows as a hint, which never
+  # notifies and never changes the light.
+  successHint: false
   # Image with barman-cloud for plugin (ObjectStore) sources. In-tree sources
   # (spec.backup.barmanObjectStore) use their own PostgreSQL image instead.
   barmanImage: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0

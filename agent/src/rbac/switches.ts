@@ -148,7 +148,7 @@ export const SWITCHES: readonly HardSwitch[] = [
     set: 'backupCheck.enabled: false (default)',
     hard: true,
     rbac: 'the Role `kubernanny-backup-check` in the sandbox namespace (create and delete CNPG Clusters and Jobs, list their pods and volumes, read their logs and ObjectStores, the ConfigMap `kubernanny-backup-check`) and the sandbox namespace itself',
-    other: 'no restore checks (prototype, agent/src/backup-check/README.md): nothing is ever restored or created outside the agent\'s own namespace',
+    other: 'no restore checks (prototype, docs/BACKUP-CHECK.md): nothing is ever restored or created outside the agent\'s own namespace',
   },
   {
     value: 'serviceMonitor.enabled',

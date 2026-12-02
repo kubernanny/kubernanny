@@ -405,6 +405,20 @@ Stats: node rebooting now, nodes waiting for a reboot (`kured_reboot_required`, 
 
 `upgrade/<plan>` (warning) when a plan cannot resolve its version (`LatestResolved=False`). Stats: each plan's version (as written in the plan; the controller stores `v1.36.6+rke2r1` as `v1.36.6-rke2r1`) and the nodes it is applying to.
 
+### Backup check (`backup-check`, prototype, off by default)
+
+Restores CloudNativePG backups into a sandbox namespace on a schedule and checks the result; a cheaper catalog check reads the backup list in the object store in between. Off until the chart sets `backupCheck.enabled` and names targets.
+
+| Issue id | Severity | When |
+|---|---|---|
+| `backup-check/<ns>/<cluster>/restore` | critical | the restore failed (not ready in time, unrecoverable, verify failed, no tables) |
+| `backup-check/<ns>/<cluster>/restore` | warning | skipped above `restore.maxSizeGi`, not possible (configuration), or objects left behind |
+| `backup-check/<ns>/<cluster>/catalog` | warning | no completed backup in the store, the newest older than `BACKUP_MAX_AGE_HOURS` *(config)*, or CNPG reports a backup the store does not have |
+| `backup-check/<ns>/<cluster>/restore-age` | warning | the last successful restore is older than two restore intervals |
+| `backup-check/<ns>/<cluster>/restore-ok` | hint | only with `backupCheck.successHint` |
+
+Everything else, including what it costs and what it never does: [BACKUP-CHECK.md](BACKUP-CHECK.md).
+
 ### Velero (`velero`)
 
 Per schedule, the newest backup: `velero/<schedule>` critical on `Failed`, warning on `PartiallyFailed` or when older than 26 h *(config)*. Both offer **backup now** (`velero-backup`): the agent reads the Schedule and creates a Backup with its template, named `<schedule>-<timestamp>` and labelled `velero.io/schedule-name`, the same as `velero backup create --from-schedule`. A schedule whose template has `hooks`, a `resourcePolicy` or `orderedResources` is refused with a message (409 `VELERO_HOOKS`): the admission policy cannot compare those with the schedule, and hooks run commands in pods.

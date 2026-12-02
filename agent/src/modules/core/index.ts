@@ -1,3 +1,4 @@
+import { BackupCheckModule } from '../../backup-check/backup-check.check';
 import { ImageUpdatesCheck } from '../image-updates/image-updates.check';
 import { KubernetesSupportCheck } from '../kubernetes-support/kubernetes-support.check';
 import { CoreCheck } from '../module';
@@ -37,4 +38,5 @@ export const CORE_CHECKS: readonly CoreCheck[] = [
   new SecurityCheck(),
   new VulnerabilitiesCheck(),
   new ImageUpdatesCheck(),
+  new BackupCheckModule(),
 ];
