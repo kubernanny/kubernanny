@@ -98,6 +98,66 @@ export interface Issue {
   silencedUntil?: string;
   /** OSV advisory ids (known vulnerabilities); the app links each to osv.dev. */
   advisories?: string[];
+  /** How the issue comes about (source, thresholds, window), for the "i"; agents from 0.6 on. */
+  explain?: string;
+  /** Its section of the docs, e.g. `checks#nodes-nodes` (kubernanny.app/docs/checks#nodes-nodes). */
+  docs?: string;
+  /** Measured facts that back the issue up, shown under the cause. */
+  facts?: IssueFact[];
+  /** Pods whose logs belong to the issue, for logs around the problem and links into Grafana. */
+  logs?: LogContext;
+}
+
+export interface IssueFact {
+  label: string;
+  value: string;
+  tone?: 'ok' | 'warning' | 'critical' | 'muted';
+}
+
+export interface LogContext {
+  namespace: string;
+  workload?: { kind: string; name: string };
+  pods: string[];
+  /** ISO start of the problem's window; empty when the agent did not say. */
+  from: string;
+}
+
+/** What the agent offers for logs (GET /logs/features); null from agents before it. */
+export interface LogFeatures {
+  context: boolean;
+  browse: boolean;
+  source: 'loki' | 'kubernetes';
+  grafana?: { url: string; datasource: string };
+}
+
+export interface LogLine {
+  time: string;
+  pod: string;
+  container?: string;
+  level: 'error' | 'warn' | 'info' | 'debug' | 'plain';
+  text: string;
+}
+
+export interface LogPage {
+  source: 'loki' | 'kubernetes';
+  lines: LogLine[];
+  more: boolean;
+  from: string;
+  to: string;
+}
+
+export interface LogQuery {
+  q?: string;
+  level?: 'error' | 'warn';
+  before?: string;
+  minutes?: number;
+}
+
+export interface BrowseWorkload {
+  namespace: string;
+  kind: string;
+  name: string;
+  pods: number;
 }
 
 /** Why an action is off: in the app (`off`), or locked in the deployment as opt-in or explicitly disabled. */

@@ -18,11 +18,15 @@ import {
   AgentInfo,
   AgentPushView,
   BackupsView,
+  BrowseWorkload,
   ClusterConfig,
   EventView,
   HistoryView,
   IncidentsView,
   IssueActionType,
+  LogFeatures,
+  LogPage,
+  LogQuery,
   Logs,
   NetworkView,
   NodeView,
@@ -221,6 +225,42 @@ export class AgentClient {
       'GET',
       `/logs?${new URLSearchParams({ issue: issueId, index: String(index) })}`,
     );
+  }
+
+  /** What the agent offers for logs; null from an agent without it (before 0.6). */
+  logFeatures(cluster: ClusterConfig): Promise<LogFeatures | null> {
+    // Every issue list and the workloads tab ask; one call a minute per cluster is enough.
+    const cached = this.logFeatureCache.get(cluster.id);
+    if (cached && Date.now() - cached.at < 60_000) {
+      return cached.value;
+    }
+    const value = this.call<LogFeatures>(cluster, 'GET', '/logs/features').catch(() => null);
+    this.logFeatureCache.set(cluster.id, { at: Date.now(), value });
+    return value;
+  }
+
+  private readonly logFeatureCache = new Map<
+    string,
+    { at: number; value: Promise<LogFeatures | null> }
+  >();
+
+  /** Logs of the pods an open issue names, from shortly before the problem. */
+  logContext(cluster: ClusterConfig, issueId: string, query: LogQuery): Promise<LogPage> {
+    return this.call(cluster, 'GET', `/logs/context?${logParams({ issue: issueId }, query)}`);
+  }
+
+  /** Workloads whose logs can be browsed (logs.browse on). */
+  logWorkloads(cluster: ClusterConfig): Promise<BrowseWorkload[]> {
+    return this.call(cluster, 'GET', '/logs/workloads');
+  }
+
+  /** Logs of one workload with search (logs.browse on). */
+  logSearch(
+    cluster: ClusterConfig,
+    target: { namespace: string; kind: string; name: string },
+    query: LogQuery,
+  ): Promise<LogPage> {
+    return this.call(cluster, 'GET', `/logs/search?${logParams(target, query)}`);
   }
 
   /** Silences an issue for 1, 8, 24 or 168 hours: still shown, but no light, score or notification. */
@@ -539,4 +579,15 @@ export class AgentClient {
     }
     return parsed as T;
   }
+}
+
+/** Query parameters of a log request; empty values are left out. */
+export function logParams(base: Record<string, string>, query: LogQuery): URLSearchParams {
+  const params = new URLSearchParams(base);
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== '') {
+      params.set(k, String(v));
+    }
+  }
+  return params;
 }

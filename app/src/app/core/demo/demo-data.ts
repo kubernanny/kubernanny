@@ -1,9 +1,12 @@
 import {
   AgentInfo,
   BackupsView,
+  BrowseWorkload,
   EventView,
   HistoryView,
   IncidentsView,
+  LogFeatures,
+  LogPage,
   Logs,
   NetworkView,
   NodeView,
@@ -37,6 +40,11 @@ export interface DemoData {
   history: Record<6 | 24 | 168, HistoryView>;
   settings: SettingsView;
   logs: Record<string, Logs>;
+  /** Recordings from agent 0.6 on: logs around problems and of their workloads, unfiltered. */
+  logFeatures?: LogFeatures;
+  logContext?: Record<string, LogPage>;
+  logSearch?: Record<string, LogPage>;
+  logWorkloads?: BrowseWorkload[];
   /** Recordings from agent 0.4 on. */
   incidents?: IncidentsView;
   backups?: BackupsView;

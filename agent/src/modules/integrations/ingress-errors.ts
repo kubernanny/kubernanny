@@ -62,10 +62,12 @@ function codeMeaning(code: string | undefined): Text {
   }
 }
 
-const pct = (share: number) => `${Math.round(share * 1000) / 10} %`;
+const pct = (share: number): Text => t('ingress.fact.percent', { n: Math.round(share * 1000) / 10 });
 
-function seconds(s: number): string {
-  return s < 1 ? `${Math.round(s * 1000)} ms` : `${Math.round(s * 10) / 10} s`;
+function seconds(s: number): Text {
+  return s < 1
+    ? t('ingress.fact.ms', { n: Math.round(s * 1000) })
+    : t('ingress.fact.seconds', { n: Math.round(s * 10) / 10 });
 }
 
 /**

@@ -133,13 +133,15 @@ export const SWITCHES: readonly HardSwitch[] = [
     value: 'logs.context',
     set: 'logs.context: false',
     hard: true,
-    routes: '`GET /api/logs/context` answers 403: no logs around a problem (the `logs` action still reads a crashing pod)',
+    routes:
+      '`GET /api/logs/context` answers 403: no logs around a problem (the `logs` action still reads a crashing pod)',
   },
   {
     value: 'logs.browse',
     set: 'logs.browse: false (default)',
     hard: true,
-    routes: '`GET /api/logs/workloads` and `/api/logs/search` answer 403: a device reads no logs but those of pods with a problem',
+    routes:
+      '`GET /api/logs/workloads` and `/api/logs/search` answer 403: a device reads no logs but those of pods with a problem',
   },
   {
     value: 'serviceMonitor.enabled',

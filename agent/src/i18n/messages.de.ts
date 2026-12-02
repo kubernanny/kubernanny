@@ -798,7 +798,7 @@ export const de = {
     `${p.errors} von ${p.requests} Anfragen in den letzten 15 Minuten endeten mit 5xx.`,
   'ingress.code.500': 'Meist 500: ein Fehler in der App selbst, ihre Logs zeigen ihn.',
   'ingress.code.502':
-    'Meist 502: Der Ingress bekam vom Backend keine gültige Antwort, meist weil ein Pod gerade nicht erreichbar war (Neustart, nicht bereit, Verbindung abgebrochen). In den Logs der App steht das oft nicht.',
+    'Meist 502: Der Ingress bekam vom Backend keine gültige Antwort, typischerweise weil ein Pod gerade nicht erreichbar war (Neustart, nicht bereit, Verbindung abgebrochen). In den Logs der App steht das oft nicht.',
   'ingress.code.503': 'Meist 503: kein bereiter Pod hinter dem Service, oder die App meldet selbst Überlast.',
   'ingress.code.504':
     'Meist 504: Das Backend hat nicht rechtzeitig geantwortet, langsame Anfragen oder ein überlasteter Pod.',
@@ -807,7 +807,10 @@ export const de = {
   'ingress.backend.restarting': (p: { n: number; reason: string }) =>
     `Das Backend hat in diesen 15 Minuten ${p.n === 1 ? 'einmal' : `${p.n}-mal`} neu gestartet (${p.reason}).`,
   'ingress.backend.notReady': (p: { ready: number; total: number }) =>
-    `Nur ${p.ready} von ${p.total} Pods des Backends sind bereit.`,
+    `Bereit sind nur ${p.ready} von ${p.total} Pods des Backends.`,
+  'ingress.fact.percent': (p: { n: number }) => `${p.n.toLocaleString('de-DE')} %`,
+  'ingress.fact.seconds': (p: { n: number }) => `${p.n.toLocaleString('de-DE')} s`,
+  'ingress.fact.ms': (p: { n: number }) => `${p.n.toLocaleString('de-DE')} ms`,
   'ingress.backend.healthy':
     'Die Pods des Backends sind bereit und haben nicht neu gestartet: Der Fehler kommt eher aus der App oder ihren Abhängigkeiten.',
   'ingress.fact.codes': 'Statuscodes',
