@@ -25,10 +25,11 @@ const snapshot = (issues: IssueView[], extra: Partial<Snapshot> = {}) =>
 describe('pushStatus', () => {
   it('counts like the app (no silenced issues, no hints) and puts outages first', () => {
     const s = snapshot([
-      issue('w1', 'warning'),
+      issue('w1', 'warning', { since: '2026-11-24T02:00:00Z' }),
       issue('c1', 'critical'),
-      issue('hint', 'info'),
-      issue('quiet', 'critical', { silencedUntil: '2026-11-25T00:00:00Z' }),
+      // Neither a hint nor a silenced issue moves the start of the live notification.
+      issue('hint', 'info', { since: '2026-11-23T00:00:00Z' }),
+      issue('quiet', 'critical', { silencedUntil: '2026-11-25T00:00:00Z', since: '2026-11-23T00:00:00Z' }),
       issue('w2', 'warning'),
       issue('c2', 'critical'),
     ]);
@@ -37,6 +38,7 @@ describe('pushStatus', () => {
       c: 2,
       n: 2,
       a: Date.parse('2026-11-24T04:09:30.000Z'),
+      f: Date.parse('2026-11-24T02:00:00Z'),
       i: [
         { s: 'c', t: 'T c1' },
         { s: 'c', t: 'T c2' },
@@ -51,6 +53,7 @@ describe('pushStatus', () => {
       c: 1,
       n: 0,
       a: Date.parse('2026-11-24T04:09:30.000Z'),
+      f: Date.parse('2026-11-24T03:00:00Z'),
     });
     expect(pushStatus(snapshot([], { light: 'green' }), 'full', 'en')).toEqual({
       l: 'green',

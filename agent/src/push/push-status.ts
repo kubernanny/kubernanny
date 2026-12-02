@@ -23,6 +23,11 @@ export function pushStatus(snapshot: Snapshot, detail: 'full' | 'minimal', lang:
     n: warnings.length,
     a: Number.isFinite(checked) ? checked : null,
   };
+  // Since when the oldest counted problem is open: the phone's live notification counts up from it.
+  const since = counted.map((i) => Date.parse(i.since)).filter(Number.isFinite);
+  if (since.length > 0) {
+    status.f = Math.min(...since);
+  }
   if (detail === 'full' && counted.length > 0) {
     status.i = [...critical, ...warnings]
       .slice(0, PUSH_STATUS_PROBLEMS)

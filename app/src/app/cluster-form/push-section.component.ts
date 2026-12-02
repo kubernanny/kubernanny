@@ -13,7 +13,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 
 import { AgentPushView, ClusterConfig } from '../core/agent.model';
 import { AgentClient, describeError } from '../core/agent-client.service';
-import { NativePushStatus, PushNative } from '../core/push/push-native';
+import { LiveMode, NativePushStatus, PushNative } from '../core/push/push-native';
 import { PushRegistration } from '../core/push/push-registration.service';
 import { pushTestResult } from '../core/push/push-test-result';
 import { pushView } from '../core/push/push-view';
@@ -73,6 +73,26 @@ import { PushMarkerPickerComponent } from './push-marker-picker.component';
                 </div>
               }
               <p class="hint">{{ d.note }}</p>
+            </div>
+          }
+          @if (view().canTest && liveMode() !== null) {
+            <div class="live card">
+              <span class="after" id="live-label">{{ t('push.liveTitle') }}</span>
+              <div class="graces" role="radiogroup" aria-labelledby="live-label">
+                @for (m of liveModes; track m.mode) {
+                  <button
+                    type="button"
+                    role="radio"
+                    [attr.aria-checked]="m.mode === liveMode()"
+                    [class.chosen]="m.mode === liveMode()"
+                    [disabled]="busy()"
+                    (click)="setLive(m.mode)"
+                  >
+                    {{ t(m.label) }}
+                  </button>
+                }
+              </div>
+              <p class="hint">{{ t('push.liveHint') }}</p>
             </div>
           }
           <div class="actions">
@@ -214,6 +234,13 @@ export class PushSectionComponent {
   readonly picking = signal(false);
   /** "Advanced" starts open where a sign is on (people who chose one before it was optional see it), else closed. */
   readonly advancedOpen = signal(false);
+  /** The live notification on this phone (Android); null where the build has none. */
+  readonly liveMode = signal<LiveMode | null>(null);
+  readonly liveModes = [
+    { mode: 'off', label: 'push.liveOff' },
+    { mode: 'outages', label: 'push.liveOutages' },
+    { mode: 'all', label: 'push.liveAll' },
+  ] as const;
 
   readonly clusterName = computed(() => this.cluster()?.name ?? '');
   readonly view = computed(() =>
@@ -235,6 +262,7 @@ export class PushSectionComponent {
         const marker = await this.native.marker();
         this.marker.set(marker);
         this.advancedOpen.set(marker !== null);
+        this.liveMode.set(await this.native.liveMode());
       }
     });
     effect(() => {
@@ -339,6 +367,16 @@ export class PushSectionComponent {
   }
 
   /** The dead man's switch: a grace in minutes, or false for off; registered again at once. */
+  /** One setting per phone for all its clusters: it lives next to the push keys, not on the agent. */
+  async setLive(mode: LiveMode): Promise<void> {
+    const tr = this.language.translator();
+    try {
+      this.liveMode.set(await this.native.setLiveMode(mode));
+    } catch (err) {
+      await this.toast(describeError(err, tr), 'danger');
+    }
+  }
+
   async setDeadman(deadman: number | false): Promise<void> {
     const cluster = this.cluster();
     if (!cluster) {

@@ -119,4 +119,16 @@ public class KubernannyPushPlugin extends Plugin {
         }
         call.resolve();
     }
+
+    /** The live notification's setting on this phone: "off" (default), "outages" or "all" (LiveNotification). */
+    @PluginMethod
+    public void getLiveMode(PluginCall call) {
+        call.resolve(new JSObject().put("mode", LiveNotification.mode(getContext())));
+    }
+
+    @PluginMethod
+    public void setLiveMode(PluginCall call) {
+        LiveNotification.setMode(getContext(), call.getString("mode"));
+        call.resolve(new JSObject().put("mode", LiveNotification.mode(getContext())));
+    }
 }

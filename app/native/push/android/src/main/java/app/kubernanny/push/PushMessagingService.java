@@ -86,6 +86,8 @@ public class PushMessagingService extends FirebaseMessagingService {
                 if (PushFreshness.statusFresh(sealedAt, now)) {
                     PushKeyStore.markHeard(this, kid, sealedAt);
                     updateWidget(this, entry.clusterId, content.optJSONObject("w"));
+                    // Keeps a live notification that is already there up to date; never starts one (LiveIncident).
+                    LiveNotification.apply(this, entry.clusterId, content.optJSONObject("w"), null, false, sealedAt);
                 }
                 return;
             }
@@ -99,6 +101,8 @@ public class PushMessagingService extends FirebaseMessagingService {
             updateWidget(this, entry.clusterId, content.optJSONObject("w"));
             String title = PushMarker.title(PushKeyStore.getMarker(this), content.getString("t"));
             show(this, entry.clusterId, title, content.getString("b"), content.optInt("p", 3), sealedAt);
+            // The live notification, if the person turned it on (LiveIncident decides, LiveNotification draws).
+            LiveNotification.apply(this, entry.clusterId, content.optJSONObject("w"), content.getString("t"), true, sealedAt);
         } catch (Exception ignored) {
             // Not from the pinned agent, or damaged: nothing to show.
         }

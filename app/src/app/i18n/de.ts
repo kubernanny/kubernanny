@@ -612,6 +612,12 @@ export const de = {
     markerChange: 'Zeichen ändern',
     markerSaved: 'Zeichen auf diesem Gerät gespeichert.',
     markerRemoved: 'Zeichen entfernt. Pushes erscheinen ab jetzt ohne.',
+    liveTitle: 'Live-Benachrichtigung',
+    liveOff: 'Aus',
+    liveOutages: 'Bei Ausfällen',
+    liveAll: 'Bei allen Problemen',
+    liveHint:
+      'Solange ein Problem offen ist, bleibt eine Benachrichtigung stehen: wie viele offen sind und seit wann, mit mitlaufender Uhr. Auf Android 16 auch als Chip in der Statusleiste und auf dem Sperrbildschirm (Live-Updates, bei OnePlus „Live-Hinweise“). Sie verschwindet, sobald alles behoben ist. Gilt auf diesem Telefon für alle Cluster.',
     advanced: 'Erweitert',
     markerToggle: 'Erkennungszeichen vor jedem Push',
     markerOff: 'Aus. Pushes erscheinen ohne Zeichen.',
