@@ -40,7 +40,7 @@ test.describe('web demo (no agent, nothing leaves the browser)', () => {
       ['Backups', 'app-backups-tab'],
       ['Netzwerk', 'app-network-tab'],
       ['Ereignisse', 'app-events-tab'],
-      ['Lage', 'app-overview-tab'],
+      ['Übersicht', 'app-overview-tab'],
     ] as const) {
       await openTab(page, tab);
       await expect(cluster.locator(marker)).toBeVisible();
