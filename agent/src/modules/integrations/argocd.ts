@@ -21,6 +21,7 @@ export class ArgoCdIntegration extends Integration {
   readonly reads = [{ group: 'argoproj.io', resource: 'applications', why: 'sync and health status of every app' }];
   protected async inspect(ctx: ModuleContext): Promise<ModuleResult> {
     const apps = (await ctx.kube.list<ArgoApplication>('/apis/argoproj.io/v1alpha1/applications')) ?? [];
+    ctx.data.argocdApps = apps;
     const issues = evaluateArgoApps(apps, ctx.inv, ctx.now);
     const pendingSyncs = apps
       .filter((a) => isReadyToSync(a, isAutomated(a)))

@@ -1,3 +1,4 @@
+import type { ArgoApplication } from '../checks/argocd.check';
 import type { PendingSync } from '../checks/argocd-pending';
 import type { RollbackApp } from '../checks/argocd-rollback';
 import type { Certificate } from '../checks/certificates.check';
@@ -112,6 +113,8 @@ export interface RunData {
   longhornBackupTargets?: LonghornBackupTarget[];
   etcdSnapshots?: EtcdSnapshot[];
   veleroBackups?: VeleroBackup[];
+  /** Argo CD's Applications of this run, for the workloads view (which app manages a workload, its sync state). */
+  argocdApps?: ArgoApplication[];
   /** Workloads (`<ns>/<kind>/<name>`) with a fresh Trivy Operator report; the built-in vulnerability lookup steps back for components they cover. */
   trivy?: { covered: Set<string> };
 }

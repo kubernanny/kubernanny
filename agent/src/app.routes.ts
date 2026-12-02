@@ -196,8 +196,8 @@ export class AppApi {
   }
 
   workloads() {
-    const { inv, detected } = this.status.state();
-    return buildWorkloads(inv, detected);
+    const { inv, detected, data } = this.status.state();
+    return buildWorkloads(inv, detected, data);
   }
 
   storage() {
