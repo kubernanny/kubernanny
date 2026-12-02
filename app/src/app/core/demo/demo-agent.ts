@@ -10,6 +10,7 @@ import {
   IncidentsView,
   Issue,
   Light,
+  LogPage,
   ModuleView,
   SettingsPatch,
   SettingsView,
@@ -118,6 +119,24 @@ export class DemoAgent {
           throw new AgentError(404, 'ACTION_NOT_OFFERED', tr.t('demo.noLogs'));
         }
         return logs as T;
+      }
+      case route === 'GET /logs/features':
+        return (data.logFeatures ?? null) as T;
+      case route === 'GET /logs/context': {
+        const page = data.logContext?.[q('issue')];
+        if (!page) {
+          throw new AgentError(404, 'NOT_FOUND', tr.t('demo.noLogs'));
+        }
+        return filterLogPage(page, q('q'), q('level'), q('before')) as T;
+      }
+      case route === 'GET /logs/workloads':
+        return (data.logWorkloads ?? []) as T;
+      case route === 'GET /logs/search': {
+        const page = data.logSearch?.[`${q('namespace')}/${q('kind')}/${q('name')}`];
+        if (!page) {
+          throw new AgentError(404, 'NOT_FOUND', tr.t('demo.noLogs'));
+        }
+        return filterLogPage(page, q('q'), q('level'), q('before')) as T;
       }
       case route === 'POST /issues/silence':
         state.silenced.set(q('issue'), Date.now() + Number(q('hours')) * 3_600_000);
@@ -479,4 +498,20 @@ export function demoSchedule(now: number): { checkedAt: string; nextCheckAt: str
     checkedAt: new Date(last).toISOString(),
     nextCheckAt: new Date(last + 60_000).toISOString(),
   };
+}
+
+/** Filters a recorded page like the agent does: text (case-insensitive), level, older than `before`. */
+export function filterLogPage(page: LogPage, text: string, level: string, before: string): LogPage {
+  const q = text.toLowerCase();
+  const lines = page.lines.filter(
+    (l) =>
+      (!q || l.text.toLowerCase().includes(q)) &&
+      (level === 'error'
+        ? l.level === 'error'
+        : level === 'warn'
+          ? l.level === 'error' || l.level === 'warn'
+          : true) &&
+      (!before || l.time < before),
+  );
+  return { ...page, lines: lines.slice(0, 200), more: lines.length > 200 };
 }

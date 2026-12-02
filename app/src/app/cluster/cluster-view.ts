@@ -4,7 +4,9 @@ import {
   Issue,
   IssueAction,
   IssueActionType,
+  IssueFact,
   Light,
+  LogFeatures,
   ModuleView,
   Overview,
   PendingSync,
@@ -64,6 +66,14 @@ export interface IssueCard {
   acceptComponent: string | null;
   /** Actions that would fit but are switched off: shown under the buttons, with how to switch them on. */
   unavailable: UnavailableHint[];
+  /** How the issue comes about, behind the "i"; null from agents before 0.6. */
+  explain: string | null;
+  /** Its section on kubernanny.app; null without one. */
+  docsUrl: string | null;
+  /** Measured facts under the cause (codes, answer time, backend). */
+  facts: IssueFact[];
+  /** The issue names pods whose logs belong to it: "Logs around the problem" and the Grafana link. */
+  hasLogs: boolean;
 }
 
 /** A switched-off action on an issue card: what it is, why it is off, how to switch it on. */
@@ -436,7 +446,65 @@ export function issueCards(
     advisoryLinks: advisoryLinks(issue.advisories),
     acceptComponent: acceptComponentOf(issue, canAccept),
     unavailable: unavailableHints(issue, tr),
+    explain: issue.explain ?? null,
+    docsUrl: docsUrl(issue.docs),
+    facts: issue.facts ?? [],
+    hasLogs: logPods(issue).length > 0,
   }));
+}
+
+/** `checks#nodes-nodes` → https://kubernanny.app/docs/checks#nodes-nodes; only the docs' own shape. */
+export function docsUrl(docs: string | undefined): string | null {
+  return docs && /^[a-z-]+#[a-z0-9-]+$/.test(docs) ? `https://kubernanny.app/docs/${docs}` : null;
+}
+
+/** The pods an issue's logs come from: its log context, else the pods of its `logs` actions. */
+export function logPods(issue: Issue): string[] {
+  if (issue.logs?.pods.length) {
+    return issue.logs.pods;
+  }
+  return [...new Set(issue.actions.flatMap((a) => (a.type === 'logs' ? [a.pod] : [])))];
+}
+
+function logNamespace(issue: Issue): string | null {
+  if (issue.logs) {
+    return issue.logs.namespace;
+  }
+  const action = issue.actions.find((a) => a.type === 'logs');
+  return action?.type === 'logs' ? action.namespace : null;
+}
+
+/**
+ * A link into Grafana Explore with the issue's pods (Loki) from 10 minutes
+ * before the problem to now. Grafana 10 and later (`panes`); null without a
+ * known Grafana or without pods.
+ */
+export function exploreUrl(features: LogFeatures | null, issue: Issue): string | null {
+  const grafana = features?.grafana;
+  const pods = logPods(issue);
+  const namespace = logNamespace(issue);
+  if (!grafana || pods.length === 0 || !namespace) {
+    return null;
+  }
+  const quote = (v: string) => JSON.stringify(v);
+  const podsRe = pods.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const expr = `{namespace=${quote(namespace)}, pod=~${quote(podsRe)}}`;
+  const start = Date.parse(issue.logs?.from || issue.since) || Date.now() - 3_600_000;
+  const panes = {
+    a: {
+      datasource: grafana.datasource,
+      queries: [
+        {
+          refId: 'A',
+          expr,
+          queryType: 'range',
+          datasource: { type: 'loki', uid: grafana.datasource },
+        },
+      ],
+      range: { from: String(start - 10 * 60_000), to: 'now' },
+    },
+  };
+  return `${grafana.url}/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify(panes))}`;
 }
 
 /**

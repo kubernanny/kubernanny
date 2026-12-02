@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import {
   ActionSheetController,
   AlertController,
@@ -9,10 +18,10 @@ import {
 } from '@ionic/angular/standalone';
 import { TranslocoDirective } from '@jsverse/transloco';
 
-import { ActionButton, IssueCard, UnavailableHint } from '../cluster/cluster-view';
+import { ActionButton, exploreUrl, IssueCard, UnavailableHint } from '../cluster/cluster-view';
 import { confirmSync } from '../cluster/sync-options-sheet';
 import { ACCEPT_CHOICES } from '../cluster/vulnerability-acceptance';
-import { ClusterConfig, SyncOptions } from '../core/agent.model';
+import { ClusterConfig, LogFeatures, SyncOptions } from '../core/agent.model';
 import { AgentClient, describeError } from '../core/agent-client.service';
 import { copyText } from '../core/share';
 import { TranslationKey } from '../i18n/dictionary';
@@ -38,8 +47,58 @@ export const SILENCE_CHOICES: readonly { hours: number; label: TranslationKey }[
           <li [class]="'tone-' + item.tone">
             <ion-icon [name]="item.icon" aria-hidden="true" />
             <div class="body">
-              <div class="title">{{ item.issue.title }}</div>
+              <div class="head">
+                <div class="title">{{ item.issue.title }}</div>
+                @if (item.explain) {
+                  <button
+                    type="button"
+                    class="info"
+                    [attr.aria-expanded]="openInfo() === item.issue.id"
+                    [attr.aria-label]="t('issues.howMeasured')"
+                    [title]="t('issues.howMeasured')"
+                    (click)="toggleInfo(item)"
+                  >
+                    <ion-icon name="information-circle-outline" aria-hidden="true" />
+                  </button>
+                }
+              </div>
+              @if (item.explain && openInfo() === item.issue.id) {
+                <div class="explain">
+                  <p>{{ item.explain }}</p>
+                  @if (item.docsUrl) {
+                    <a [href]="item.docsUrl" target="_blank" rel="noopener noreferrer"
+                      >{{ t('issues.moreInDocs') }}<ion-icon name="open-outline" aria-hidden="true"
+                    /></a>
+                  }
+                </div>
+              }
               <p class="cause">{{ item.issue.cause }}</p>
+              @if (item.facts.length > 0) {
+                <dl class="facts">
+                  @for (f of item.facts; track f.label) {
+                    <div [class]="'fact ' + (f.tone ?? 'plain')">
+                      <dt>{{ f.label }}</dt>
+                      <dd>{{ f.value }}</dd>
+                    </div>
+                  }
+                </dl>
+              }
+              @if (item.hasLogs && (logFeatures()?.context || explore()[item.issue.id])) {
+                <div class="log-links">
+                  @if (logFeatures()?.context) {
+                    <button type="button" class="quiet" (click)="openLogs(item)">
+                      <ion-icon name="document-text-outline" aria-hidden="true" />
+                      {{ t('logs.aroundProblem') }}
+                    </button>
+                  }
+                  @if (explore()[item.issue.id]; as url) {
+                    <a class="grafana" [href]="url" target="_blank" rel="noopener noreferrer">
+                      <ion-icon name="open-outline" aria-hidden="true" />
+                      {{ t('logs.inGrafana') }}
+                    </a>
+                  }
+                </div>
+              }
               @if (item.advisoryLinks.length > 0) {
                 <ul class="advisories" [attr.aria-label]="t('issues.advisories')">
                   @for (a of item.advisoryLinks; track a.id) {
@@ -180,6 +239,101 @@ export const SILENCE_CHOICES: readonly { hours: number; label: TranslationKey }[
     </ng-container>
   `,
   styles: `
+    .head {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.4rem;
+    }
+    .head .title {
+      flex: 1;
+      min-width: 0;
+    }
+    button.info {
+      flex: none;
+      padding: 0.1rem;
+      margin: -0.1rem -0.2rem 0 0;
+      border: 0;
+      background: none;
+      border-radius: 50%;
+    }
+    button.info ion-icon {
+      color: var(--mute);
+      font-size: 1.15rem;
+    }
+    button.info[aria-expanded='true'] ion-icon {
+      color: var(--accent);
+    }
+    .explain {
+      margin: 0.45rem 0 0;
+      padding: 0.6rem 0.75rem;
+      border-radius: var(--radius-m);
+      background: var(--raise);
+      color: var(--ink-2);
+      font-size: 0.8125rem;
+      line-height: 1.45;
+    }
+    .explain p {
+      margin: 0;
+    }
+    .explain a {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      margin-top: 0.35rem;
+      color: var(--accent);
+    }
+    .explain a ion-icon {
+      color: inherit;
+      font-size: 0.85rem;
+      margin: 0;
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+      gap: 0.15rem 0.75rem;
+      margin: 0.5rem 0 0;
+      font-size: 0.8125rem;
+      line-height: 1.4;
+    }
+    .fact {
+      display: contents;
+    }
+    .fact dt {
+      color: var(--mute);
+    }
+    .fact dd {
+      margin: 0;
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    .fact.warning dd {
+      color: var(--warn);
+    }
+    .fact.critical dd {
+      color: var(--crit);
+    }
+    .log-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 0.9rem;
+      margin-top: 0.6rem;
+    }
+    .log-links .grafana {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      color: var(--accent);
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .log-links .grafana ion-icon {
+      color: inherit;
+      font-size: 1rem;
+      margin: 0;
+    }
     .unavailable {
       margin: 0.6rem 0 0;
       color: var(--mute);
@@ -372,6 +526,40 @@ export class IssueList {
   private readonly sheets = inject(ActionSheetController);
   private readonly language = inject(LanguageService);
   readonly busy = signal<string | null>(null);
+  /** The issue whose "i" is open: one at a time. */
+  readonly openInfo = signal<string | null>(null);
+  /** What the agent offers for logs, asked once per cluster; null from older agents. */
+  readonly logFeatures = signal<LogFeatures | null>(null);
+  /** Links into Grafana Explore per issue id, where Grafana is known and the issue names pods. */
+  readonly explore = computed<Record<string, string | null>>(() => {
+    const features = this.logFeatures();
+    return Object.fromEntries(this.cards().map((c) => [c.issue.id, exploreUrl(features, c.issue)]));
+  });
+
+  constructor() {
+    effect(() => {
+      const cluster = this.cluster();
+      void this.client.logFeatures(cluster).then((f) => this.logFeatures.set(f));
+    });
+  }
+
+  toggleInfo(item: IssueCard): void {
+    this.openInfo.update((id) => (id === item.issue.id ? null : item.issue.id));
+  }
+
+  /** Logs of the pods the issue names, from shortly before the problem, with search. */
+  async openLogs(item: IssueCard): Promise<void> {
+    const modal = await this.modals.create({
+      component: LogsModal,
+      componentProps: {
+        cluster: this.cluster(),
+        mode: 'context',
+        issueId: item.issue.id,
+        title: item.issue.title,
+      },
+    });
+    await modal.present();
+  }
 
   async run(item: IssueCard, button: ActionButton): Promise<void> {
     if (button.type === 'logs') {

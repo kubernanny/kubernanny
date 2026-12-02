@@ -723,6 +723,9 @@ export const en = {
   'ingress.backend.restarting': (p) =>
     `The backend restarted ${p.n === 1 ? 'once' : `${p.n} times`} in these 15 minutes (${p.reason}).`,
   'ingress.backend.notReady': (p) => `Only ${p.ready} of ${p.total} pods of the backend are ready.`,
+  'ingress.fact.percent': (p) => `${p.n.toLocaleString('en-US')} %`,
+  'ingress.fact.seconds': (p) => `${p.n.toLocaleString('en-US')} s`,
+  'ingress.fact.ms': (p) => `${p.n.toLocaleString('en-US')} ms`,
   'ingress.backend.healthy':
     "The backend's pods are ready and did not restart: the error more likely comes from the app or what it depends on.",
   'ingress.fact.codes': 'Status codes',

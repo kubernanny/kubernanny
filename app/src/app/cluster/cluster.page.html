@@ -142,7 +142,7 @@
                 <app-nodes-tab [nodes]="data.nodes()" [history]="data.history()" [now]="now()" />
               }
               @case ('workloads') {
-                <app-workloads-tab [workloads]="data.workloads()" [now]="now()" />
+                <app-workloads-tab [workloads]="data.workloads()" [now]="now()" [cluster]="c" />
               }
               @case ('speicher') {
                 <app-storage-tab [storage]="data.storage()" />

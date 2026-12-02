@@ -89,6 +89,25 @@ async function recordAll(base, publicKey, device, language, scenario) {
       logs[`${issue.id}#${index}`] = await call('GET', `/logs?${new URLSearchParams({ issue: issue.id, index: String(index) })}`);
     }
   }
+  // Logs around problems and of the workloads they name (the demo agent has browsing on): unfiltered,
+  // the app's demo filters them like the agent would.
+  const logFeatures = await call('GET', '/logs/features');
+  const logContext = {};
+  const logSearch = {};
+  for (const issue of status.issues) {
+    if (issue.logs || issue.actions.some((a) => a.type === 'logs')) {
+      logContext[issue.id] = await call('GET', `/logs/context?${new URLSearchParams({ issue: issue.id })}`);
+    }
+    const w = issue.logs?.workload;
+    if (w && logFeatures.browse) {
+      const key = `${issue.logs.namespace}/${w.kind}/${w.name}`;
+      logSearch[key] ??= await call('GET', `/logs/search?${new URLSearchParams({ namespace: issue.logs.namespace, kind: w.kind, name: w.name, minutes: '360' })}`);
+    }
+  }
+  // Only the workloads whose logs were recorded: the demo has nothing to show for the others.
+  const logWorkloads = logFeatures.browse
+    ? (await call('GET', '/logs/workloads')).filter((w) => logSearch[`${w.namespace}/${w.kind}/${w.name}`])
+    : [];
   return {
     generatedAt: new Date().toISOString(),
     scenario,
@@ -109,6 +128,10 @@ async function recordAll(base, publicKey, device, language, scenario) {
     },
     settings: await call('GET', '/settings'),
     logs,
+    logFeatures,
+    logContext,
+    logSearch,
+    logWorkloads,
   };
 }
 

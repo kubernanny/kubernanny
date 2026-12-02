@@ -8,6 +8,8 @@ Severity rule: **critical** = down or data at risk now; **warning** = becomes cr
 
 *Issues as the app shows them, and a component's detail sheet.*
 
+**In the app** every issue has an "i": how it comes about (where the data comes from, the thresholds, the window) in two or three sentences, and a link to its section on this page.
+
 A module that cannot run (API error, missing RBAC) shows as *not checkable* and keeps the light from being green. So does a module whose input could not be read in this run (say Deployments timed out): it keeps the issues of the last known objects and says which list it could not read, so nothing is reported as resolved because of a failed read. A component that is not installed is skipped silently.
 
 **When checks run**: every `CHECK_INTERVAL_SECONDS` (60), on a pull in the app, and 3 s after a watched change that can open or close an issue (a pod into CrashLoopBackOff or an image pull error, a node condition changing, a workload losing or regaining replicas, a PVC phase, a failed Job), at most every 15 s. The thresholds below measure time since an issue was first seen, not runs, and notifications still wait `NOTIFY_AFTER_SECONDS`, so the earlier runs only make the app current sooner.
@@ -435,6 +437,15 @@ Uptime Kuma has no read API without credentials (`/metrics` needs an API key in 
 ### Traefik, ingress-nginx (`traefik`, `ingress-nginx`)
 
 `<id>/errors/<route>`: the 5xx share over 15 min, only with ≥ 200 requests and ≥ 10 errors, so a quiet homelab never alarms. Warning > 5 % (far beyond a 0.1 to 1 % error budget and rollout blips), critical > 25 %. Without Prometheus: workload health only.
+
+While a route fails, the issue also says what Kubernanny found out (three more Prometheus queries, only then):
+
+- **status codes**: the 5xx by code, and what the most frequent one usually means: 502 the ingress got no valid answer (a pod restarting or not ready; often not in the app's own logs), 503 no ready pod, 504 too slow, 500 the app itself;
+- **last 5 minutes**: the share now, so a problem that is over reads as over;
+- **answer time**: the p95 over the window, from the controller's duration histogram;
+- **backend**: the Service behind the route (Traefik's service name `<ns>-<service>-<port>@kubernetes`, an Ingress router, an IngressRoute, or ingress-nginx's `namespace/ingress`, matched against the Services and Ingresses in the inventory), its workload with ready pods, and container restarts in the window with their reason (OOMKilled, Error);
+- **logs**: the backend's pods, for "Logs around the problem" and "Open in Grafana" in the app ([LOGS.md](LOGS.md)).
+
 
 ### Kyverno, Gatekeeper (`kyverno`, `gatekeeper`)
 

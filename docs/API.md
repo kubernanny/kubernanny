@@ -259,6 +259,26 @@ Off unless the deployment opts in (Helm `actions.enabled: [argocd-rollback]`, en
 
 The request names only the app and the history id; anything else in the body is ignored. Off, the agent answers 403 `ACTION_DISABLED` (or `MODULE_OFF` with the `argocd` module off) before reading anything. Otherwise it reads the Application and refuses (409, codes above) unless it has no `spec.syncPolicy.automated`, a single `spec.source` and no pending or running operation, and the entry exists, has a commit SHA (Git) or chart version (Helm) as revision, is not the one deployed now and came from the same repository and path or chart as `spec.source`. At most one rollback per app in 5 minutes (429 `ROLLBACK_RATE_LIMITED`). Every rollback is announced through the notification channels first (also while notifications are paused in the app or during maintenance) and written to the audit log with the device, the app and both revisions. The patch sets only `operation`: a hook sync initiated by `kubernanny` with `sync.revision` set to the entry's revision, no source, no prune, no options. Argo CD then syncs the app's `spec.source` at that revision; the app shows `OutOfSync` against Git until the change is reverted there (see [CHECKS.md](CHECKS.md#argo-cd-argocd)).
 
+### Logs around problems and of workloads
+
+Need the `logs` action; [LOGS.md](LOGS.md). Every read is in the audit log.
+
+- `GET /logs/features`: `{ context, browse, source: "loki" | "kubernetes", grafana?: { url, datasource } }`, what is on.
+- `GET /logs/context?issue=<id>&q=&level=error|warn&before=<iso>`: the lines of the pods the issue names (its `logs`, else the pods of its `logs` actions), from 10 minutes before `logs.from` (else the last hour) to now. 403 `LOGS_OFF` with `logs.context: false`, 404 for an issue that is gone or names no pods.
+- `GET /logs/workloads`: `[{ namespace, kind, name, pods }]`, every workload with pods. 403 `LOGS_OFF` unless `logs.browse`.
+- `GET /logs/search?namespace=&kind=&name=&minutes=15|60|360|1440&q=&level=&before=`: the lines of that workload's pods (taken from the inventory; at most 10 pods). 403 `LOGS_OFF` unless `logs.browse`, 404 for a workload without pods.
+
+All three answer a page, newest first, at most 200 lines; `more` means there are older ones (ask again with `before` set to the oldest line's `time`):
+
+```json
+{ "source": "loki", "from": "2026-12-02T18:05:00.000Z", "to": "2026-12-02T18:20:00.000Z", "more": false,
+  "lines": [{ "time": "2026-12-02T18:18:38.979Z", "pod": "web-6b7d9-x2k4p", "container": "web", "level": "info", "text": "{\"level\":\"info\",…}" }] }
+```
+
+### Fields of an issue for the app
+
+Besides `id`, `severity`, `title`, `cause` and `actions`: `explain` (how the issue comes about: source, thresholds, window, for the app's "i") and `docs` (its section, `checks#<anchor>` on kubernanny.app/docs); `facts` (`[{ label, value, tone? }]`, measured values that back the issue up, e.g. the status codes of a 5xx share); `logs` (`{ namespace, workload?, pods, from }`, the pods whose logs belong to the issue).
+
 ### `GET /logs?issue=<issue id>&index=<n>`
 
 The last 300 lines (with timestamps) of the pod named by the issue's `logs` action; for `CrashLoopBackOff` those of the previous, crashed container.

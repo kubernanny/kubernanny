@@ -1,12 +1,22 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { IonIcon, IonSpinner } from '@ionic/angular/standalone';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { IonIcon, IonSpinner, ModalController } from '@ionic/angular/standalone';
 import { TranslocoDirective } from '@jsverse/transloco';
 
-import { Termination, Tone, WorkloadView } from '../../core/agent.model';
+import { ClusterConfig, Termination, Tone, WorkloadView } from '../../core/agent.model';
+import { AgentClient } from '../../core/agent-client.service';
 import { Loadable } from '../../core/cluster-data.store';
 import { age, bytes, cores, relativeTime } from '../../core/format';
 import { LanguageService } from '../../i18n/language.service';
 import { Translator } from '../../i18n/translator';
+import { LogsModal } from '../../ui/logs-modal';
 import { ResourceBar, ResourceInput } from '../../ui/resource-bar';
 
 export type WorkloadFilter = 'all' | 'problems' | 'restarts';
@@ -244,6 +254,12 @@ export function workloadGroups(
                 </button>
                 @if (open() === r.key) {
                   <div class="detail">
+                    @if (browse()) {
+                      <button type="button" class="logs" (click)="openLogs(r)">
+                        <ion-icon name="document-text-outline" aria-hidden="true" />
+                        {{ t('logs.browse') }}
+                      </button>
+                    }
                     @for (img of r.w.images; track img) {
                       <code>{{ img }}</code>
                     }
@@ -440,6 +456,24 @@ export function workloadGroups(
     .container.oom {
       color: var(--warn);
     }
+    button.logs {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin: 0 0 0.5rem;
+      padding: 0.45rem 0.8rem;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--raise);
+      color: var(--ink);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.logs ion-icon {
+      color: var(--accent);
+    }
     .dot {
       width: 0.5rem;
       height: 0.5rem;
@@ -452,6 +486,38 @@ export function workloadGroups(
 export class WorkloadsTab {
   readonly workloads = input.required<Loadable<WorkloadView[]>>();
   readonly now = input.required<Date>();
+  /** For logs of a workload (Helm logs.browse); without it, or with browsing off, no logs button. */
+  readonly cluster = input<ClusterConfig | null>(null);
+  readonly browse = signal(false);
+  private readonly client = inject(AgentClient);
+  private readonly modals = inject(ModalController);
+
+  constructor() {
+    effect(() => {
+      const cluster = this.cluster();
+      this.browse.set(false);
+      if (cluster) {
+        void this.client.logFeatures(cluster).then((f) => this.browse.set(f?.browse === true));
+      }
+    });
+  }
+
+  async openLogs(row: WorkloadRow): Promise<void> {
+    const cluster = this.cluster();
+    if (!cluster) {
+      return;
+    }
+    const modal = await this.modals.create({
+      component: LogsModal,
+      componentProps: {
+        cluster,
+        mode: 'search',
+        target: { namespace: row.w.namespace, kind: row.w.kind, name: row.w.name },
+        title: this.language.translator().t('logs.browseTitle', { name: row.w.name }),
+      },
+    });
+    await modal.present();
+  }
   readonly query = signal('');
   readonly filter = signal<WorkloadFilter>('all');
   readonly open = signal<string | null>(null);
