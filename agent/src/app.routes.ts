@@ -7,6 +7,10 @@ import { BadGatewayError, BadRequestError, ForbiddenError, NotFoundError } from 
 import { intQuery, Route, strQuery, uuidParam } from './http/server';
 import { t, Text } from './i18n/text';
 import { IncidentsService } from './incidents/incidents.service';
+import { IncidentReport, incidentReport } from './insights/report';
+import { NodeRisk, nodeRisks } from './insights/resilience';
+import { Rightsizing, rightsizing } from './insights/rightsizing';
+import { UpgradeCheck, upgradeCheck } from './insights/upgrade';
 import { Logger } from './logger';
 import { Notifier } from './notify/notifier';
 import { PairingService } from './pairing/pairing';
@@ -195,6 +199,50 @@ export class AppApi {
     return buildNodes(inv, data);
   }
 
+  /** One incident with what is known about it and the actions run on it, for a shared report (insights/report.ts). */
+  incidentReport(issue: string, start: string): IncidentReport {
+    const at = Date.parse(start);
+    const report = Number.isFinite(at)
+      ? incidentReport(
+          this.incidents.all(),
+          issue,
+          at,
+          this.status.snapshot().issues.find((i) => i.id === issue),
+          this.actions.recent(),
+          Date.now(),
+        )
+      : null;
+    if (!report) {
+      throw new NotFoundError();
+    }
+    return report;
+  }
+
+  /** "What if this node fails?", per node (insights/resilience.ts). */
+  resilience(): { nodes: NodeRisk[] } {
+    return { nodes: nodeRisks(this.status.state().inv) };
+  }
+
+  /** "Am I ready for the next Kubernetes minor?" (insights/upgrade.ts). */
+  upgradeCheck(): UpgradeCheck {
+    const { inv } = this.status.state();
+    return upgradeCheck(inv, this.status.snapshot().issues, nodeRisks(inv));
+  }
+
+  /** Requests and limits against seven days of use (insights/rightsizing.ts); cached ten minutes, the queries span a week. */
+  async rightsizing(): Promise<Rightsizing> {
+    const now = Date.now();
+    if (this.rightsizingCache && now - this.rightsizingCache.at < 10 * 60_000) {
+      return this.rightsizingCache.value;
+    }
+    const { inv, prom } = this.status.state();
+    const value = await rightsizing(inv, prom).catch(() => ({ available: false, rows: [] }));
+    this.rightsizingCache = { at: now, value };
+    return value;
+  }
+
+  private rightsizingCache: { at: number; value: Rightsizing } | null = null;
+
   workloads() {
     const { inv, detected, data } = this.status.state();
     return buildWorkloads(inv, detected, data);
@@ -338,6 +386,14 @@ export function appRoutes(c: AppApi): Route[] {
     { method: 'POST', path: '/api/status/refresh', handle: () => c.refresh() },
     { method: 'GET', path: '/api/nodes', handle: () => c.nodes() },
     { method: 'GET', path: '/api/workloads', handle: () => c.workloads() },
+    { method: 'GET', path: '/api/resilience', handle: () => c.resilience() },
+    {
+      method: 'GET',
+      path: '/api/incidents/report',
+      handle: (r) => c.incidentReport(strQuery(r, 'issue'), strQuery(r, 'start')),
+    },
+    { method: 'GET', path: '/api/rightsizing', handle: () => c.rightsizing() },
+    { method: 'GET', path: '/api/upgrade-check', handle: () => c.upgradeCheck() },
     { method: 'GET', path: '/api/storage', handle: () => c.storage() },
     { method: 'GET', path: '/api/network', handle: () => c.network() },
     { method: 'GET', path: '/api/events', handle: () => c.events() },

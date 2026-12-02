@@ -4,6 +4,7 @@ import { Detected, discover, distribution } from '../discovery/discovery';
 import { MetricsRecorder } from '../history/metrics-recorder';
 import { errorText, raw, t } from '../i18n/text';
 import { IncidentsService } from '../incidents/incidents.service';
+import { annotateChanges } from '../insights/changes';
 import { ClusterCache } from '../inventory/cluster-cache';
 import { emptyInventory, gatherInventory, Inventory } from '../inventory/inventory';
 import { KubeClient } from '../kube/kube-client';
@@ -298,7 +299,7 @@ export class StatusService {
       data,
       inv,
     );
-    const issues = this.withHistory([...byId.values()], now);
+    const issues = annotateChanges(this.withHistory([...byId.values()], now), inv, data.argocdApps ?? []);
     const modules = [...core, ...components].map((a) => a.view);
     // How this run spent its time, on Kubernanny's own sheet: why a run takes a second on a real cluster.
     const own = modules.find((m) => m.id === 'kubernanny');

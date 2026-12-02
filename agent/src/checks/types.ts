@@ -174,6 +174,25 @@ export interface Issue {
   logs?: LogContext;
   /** A link into Grafana Explore with the issue's pods and time range (Loki), when Grafana's URL is known. */
   explore?: string;
+  /** What changed shortly before the issue began (insights/changes.ts): the likely trigger. */
+  change?: IssueChange;
+}
+
+export interface IssueChange {
+  kind: 'sync' | 'rollout';
+  /** When the change happened (sync finished, oldest pod of the new revision started). */
+  at: string;
+  /** Minutes between the change and the issue's start. */
+  minutesBefore?: number;
+  /** The Argo CD app that synced. */
+  app?: string;
+  /** The synced revision (short commit) or the Deployment's revision number. */
+  revision?: string;
+  /** The image tag the workload runs now. */
+  image?: string;
+  workload?: { namespace: string; kind: string; name: string };
+  /** The app to roll back, where `argocd-rollback` is on and the app qualifies (the app checks). */
+  rollback?: { namespace: string; app: string };
 }
 
 export interface IssueFact {

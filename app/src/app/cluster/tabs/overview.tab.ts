@@ -110,7 +110,12 @@ export function foldIssues(
       <section>
         @if (view().issues.length > 0) {
           <h2>{{ t('overview.needsYou') }}</h2>
-          <app-issue-list [cards]="fold().shown" [cluster]="cluster()" (changed)="changed.emit()" />
+          <app-issue-list
+            (rollback)="openModule.emit('argocd')"
+            [cards]="fold().shown"
+            [cluster]="cluster()"
+            (changed)="changed.emit()"
+          />
           @if (fold().folded > 0) {
             <button type="button" class="more" (click)="allWarnings.set(true)">
               {{ fold().moreLabel }}
@@ -144,6 +149,7 @@ export function foldIssues(
           @if (openHints()) {
             <p class="muted hint-intro">{{ t('overview.hintsIntro') }}</p>
             <app-issue-list
+              (rollback)="openModule.emit('argocd')"
               [cards]="view().hints"
               [cluster]="cluster()"
               (changed)="changed.emit()"
@@ -164,6 +170,7 @@ export function foldIssues(
           @if (openSilenced()) {
             <p class="muted hint-intro">{{ t('overview.silencedIntro') }}</p>
             <app-issue-list
+              (rollback)="openModule.emit('argocd')"
               [cards]="view().silenced"
               [cluster]="cluster()"
               (changed)="changed.emit()"

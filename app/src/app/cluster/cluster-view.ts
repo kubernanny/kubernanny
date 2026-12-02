@@ -74,6 +74,8 @@ export interface IssueCard {
   facts: IssueFact[];
   /** The issue names pods whose logs belong to it: "Logs around the problem" and the Grafana link. */
   hasLogs: boolean;
+  /** "Began 14 min after the sync of shop to 7c2e9a4, image 2026-12-02-1"; null without a change before it. */
+  change: { text: string; canRollback: boolean } | null;
 }
 
 /** A switched-off action on an issue card: what it is, why it is off, how to switch it on. */
@@ -456,7 +458,39 @@ export function issueCards(
     docsUrl: docsUrl(issue.docs),
     facts: issue.facts ?? [],
     hasLogs: logPods(issue).length > 0,
+    change: changeText(issue, modules, tr),
   }));
+}
+
+/** The change before an issue in one sentence, and whether the Argo CD sheet can roll that app back. */
+export function changeText(
+  issue: Issue,
+  modules: ModuleView[],
+  tr: Translator,
+): IssueCard['change'] {
+  const c = issue.change;
+  if (!c) {
+    return null;
+  }
+  const min =
+    c.minutesBefore ??
+    Math.max(0, Math.round((Date.parse(issue.since) - Date.parse(c.at)) / 60_000));
+  const head =
+    c.kind === 'sync' && c.app
+      ? tr.t('issues.changeSync', { min, app: c.app })
+      : c.revision
+        ? tr.t('issues.changeRollout', { min, rev: c.revision })
+        : tr.t('issues.changeRolloutPlain', { min });
+  const parts = [
+    head,
+    c.kind === 'sync' && c.revision ? tr.t('issues.changeRev', { rev: c.revision }) : null,
+    c.image ? tr.t('issues.changeImage', { image: c.image }) : null,
+  ].filter(Boolean);
+  const rollbacks = modules.find((m) => m.id === 'argocd')?.rollbacks ?? [];
+  const canRollback =
+    !!c.rollback &&
+    rollbacks.some((r) => r.app === c.rollback!.app && r.namespace === c.rollback!.namespace);
+  return { text: parts.join(', '), canRollback };
 }
 
 /** `checks#nodes-nodes` → https://kubernanny.app/docs/checks#nodes-nodes; only the docs' own shape. */
