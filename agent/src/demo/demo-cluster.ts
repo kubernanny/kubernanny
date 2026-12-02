@@ -1930,7 +1930,22 @@ function prometheusAnswer(path: string, now: Date, scenario: DemoScenario): unkn
       ['discourse-discourse-community-shop-example@kubernetes', 1840, broken ? 212 : 2],
       ['weblate-weblate-translate-shop-example@kubernetes', 96, 2],
     ];
+    if (query.includes('by (router, code)')) {
+      // The forum's 5xx by code: mostly 502 (its pod restarting), some 504.
+      return vector(
+        routers.flatMap(([router, , failed]) => [
+          { metric: { router, code: '502' }, value: Math.round(failed * 0.8) },
+          { metric: { router, code: '504' }, value: failed - Math.round(failed * 0.8) },
+        ]),
+      );
+    }
     return vector(routers.map(([router, total, failed]) => ({ metric: { router }, value: errors ? failed : total })));
+  }
+  if (query.includes('traefik_router_request_duration_seconds_bucket')) {
+    return vector([
+      { metric: { router: 'discourse-discourse-community-shop-example@kubernetes' }, value: broken ? 4.8 : 0.31 },
+      { metric: { router: 'default-shop-web-app-chart-shop-example@kubernetes' }, value: 0.22 },
+    ]);
   }
   if (query.includes('node_timex_offset_seconds')) {
     return vector(NODES.map((n, i) => ({ metric: { instance: `${n.ip}:9100` }, value: [0.0021, -0.0007, 0.0034][i] })));
@@ -2017,6 +2032,62 @@ const LOG = `2026-11-24T04:02:11.093Z INFO  importer starting, feeds=3
 2026-11-24T04:02:12.007Z FATAL giving up, exit 1
 `;
 
+/**
+ * Loki's answer for the demo: an hour of lines per pod the query names, JSON
+ * like a Node service writes them, with errors in the broken scenario. The
+ * search filter of the query (`|~ "(?i)…"`) is applied like Loki would.
+ */
+function lokiAnswer(path: string, now: Date, scenario: DemoScenario): unknown {
+  const url = new URL(path, 'http://x');
+  const query = url.searchParams.get('query') ?? '';
+  const ns = /namespace="([^"]+)"/.exec(query)?.[1] ?? 'default';
+  const pods = (/pod=~"([^"]+)"/.exec(query)?.[1] ?? '')
+    .split('|')
+    .map((p) => p.replace(/\\/g, ''))
+    .filter(Boolean);
+  const filter = /\|~ "\(\?i\)(.*)"$/.exec(query)?.[1]?.replace(/\\(.)/g, '$1').toLowerCase();
+  const start = Number(BigInt(url.searchParams.get('start') ?? '0') / 1_000_000n);
+  const end = Number(BigInt(url.searchParams.get('end') ?? String(now.getTime() * 1_000_000)) / 1_000_000n);
+  const pages = [
+    '/en/recipes/pancakes',
+    '/de/rezepte/linsensuppe',
+    '/en/pantry',
+    '/de/einkaufsliste',
+    '/en/recipes/ramen',
+  ];
+  const result = pods.slice(0, 5).map((pod, pi) => {
+    const values: [string, string][] = [];
+    for (let i = 0; i < 120; i++) {
+      const at = now.getTime() - i * 30_000 - pi * 7_000;
+      if (at < start || at > end) {
+        continue;
+      }
+      const broken = scenario === 'broken' && i % 9 === 3;
+      const line = broken
+        ? JSON.stringify({
+            level: 'error',
+            context: 'SSR',
+            message: `upstream request to api:8080 failed: connect ECONNREFUSED (${pages[i % pages.length]})`,
+            timestamp: new Date(at).toISOString(),
+          })
+        : JSON.stringify({
+            level: i % 23 === 5 ? 'warn' : 'info',
+            context: 'SSR',
+            message:
+              i % 23 === 5
+                ? `SSR render took 2417.31 ms for ${pages[i % pages.length]} (rss: 301 MB, heap: 71 MB)`
+                : `SSR render took ${(90 + ((i * 37) % 400)).toFixed(2)} ms for ${pages[i % pages.length]} (rss: 280 MB, heap: 63 MB)`,
+            timestamp: new Date(at).toISOString(),
+          });
+      if (!filter || line.toLowerCase().includes(filter)) {
+        values.push([`${at}000000`, line]);
+      }
+    }
+    return { stream: { namespace: ns, pod, container: pod.split('-')[0] ?? 'app' }, values };
+  });
+  return { status: 'success', data: { resultType: 'streams', result } };
+}
+
 /** KubeClient answering from the demo cluster. Writes are recorded, not applied. */
 export class DemoKubeClient extends KubeClient {
   /** The demo answers lists only: the inventory polls it, never watches (even in a pod). */
@@ -2063,6 +2134,9 @@ export class DemoKubeClient extends KubeClient {
 
   override async get<T>(path: string): Promise<T> {
     if (path.includes('/proxy/')) {
+      if (path.includes(':3100/proxy/loki/api/v1/query_range')) {
+        return lokiAnswer(path.slice(path.indexOf('/proxy') + 6), this.now(), this.scenario) as T;
+      }
       if (path.includes(':9090/proxy')) {
         return prometheusAnswer(path.slice(path.indexOf('/proxy') + 6), this.now(), this.scenario) as T;
       }

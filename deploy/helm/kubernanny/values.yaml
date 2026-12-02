@@ -82,6 +82,26 @@ history:
   # no ConfigMap, no permission, and every start begins a new week.
   persist: true
 
+# Logs in the app (docs/LOGS.md). Read from Loki when the agent finds one
+# (or lokiUrl), else from the kubelet through the API server (running and
+# previous containers only). Both need the "logs" action (on by default).
+logs:
+  # Logs around an open problem: the pods the problem names, from shortly
+  # before it began. Same reach as the "logs" action, which reads the pods of
+  # a crashing workload already.
+  context: true
+  # Logs of ANY workload, with search and a time range. Off by default: a
+  # paired device (a lost phone too) can then read every pod's logs, and logs
+  # often hold tokens or personal data.
+  browse: false
+  # Loki's query API, when it is not found by itself (in-cluster http or https).
+  lokiUrl: ""
+  # Grafana as the phone reaches it, for "open in Grafana" links; default: the
+  # detected Grafana's ingress. Only handed to the app, never called by the agent.
+  grafanaUrl: ""
+  # uid (or name) of Grafana's Loki data source for those links.
+  grafanaLokiDatasource: loki
+
 checks:
   intervalSeconds: 60
   certWarnDays: 14

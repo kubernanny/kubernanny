@@ -2,7 +2,14 @@ import { t } from '../../i18n/text';
 import { routeDetails } from '../details';
 import { Integration } from '../module';
 import { ModuleContext, ModuleResult } from '../types';
-import { evaluateErrorRates, failingRoutes, noPrometheus, routeTraffic, trafficStats } from './ingress-errors';
+import {
+  evaluateErrorRates,
+  failingRoutes,
+  noPrometheus,
+  routeEvidence,
+  routeTraffic,
+  trafficStats,
+} from './ingress-errors';
 
 /**
  * Server errors per Traefik router, from Traefik's own Prometheus metrics.
@@ -21,17 +28,25 @@ export class TraefikIntegration extends Integration {
       return { ...noPrometheus(), summary: t('ingress.summary.noPrometheus') };
     }
     const internal = 'router!~".*@internal"';
-    let routes = await routeTraffic(ctx.prom, 'traefik_router_requests_total', ['router'], 'code', internal);
+    let source = { metric: 'traefik_router_requests_total', by: 'router', filter: internal };
+    let routes = await routeTraffic(ctx.prom, source.metric, [source.by], 'code', source.filter);
     if (routes.length === 0) {
-      routes = await routeTraffic(
-        ctx.prom,
-        'traefik_service_requests_total',
-        ['service'],
-        'code',
-        'service!~".*@internal"',
-      );
+      source = { metric: 'traefik_service_requests_total', by: 'service', filter: 'service!~".*@internal"' };
+      routes = await routeTraffic(ctx.prom, source.metric, [source.by], 'code', source.filter);
     }
-    const issues = evaluateErrorRates(this.id, routes);
+    let issues = evaluateErrorRates(this.id, routes);
+    if (issues.length > 0) {
+      // Only now the evidence: three more queries, for failing routes only.
+      const evidence = await routeEvidence(
+        ctx.prom,
+        source.metric,
+        [source.by],
+        'code',
+        source.filter,
+        source.metric.replace('_requests_total', '_request_duration_seconds_bucket'),
+      );
+      issues = evaluateErrorRates(this.id, routes, { ...evidence, inv: ctx.inv, now: ctx.now });
+    }
     return {
       issues,
       stats: trafficStats(routes, issues),

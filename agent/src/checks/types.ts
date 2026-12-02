@@ -157,6 +157,38 @@ export interface Issue {
   unavailable?: UnavailableAction[];
   /** OSV advisory ids (vulnerabilities module); the app links each to osv.dev. */
   advisories?: string[];
+  /**
+   * How this issue comes about (source, thresholds, window), for the app's
+   * "i". Set by the run from `explain/explain.ts` unless the module set a
+   * more specific one; `docs` is the section on kubernanny.app/docs.
+   */
+  explain?: Text;
+  docs?: string;
+  /** Measured facts that back the issue up ("502: 70", "p95 2.4 s"), shown under the cause. */
+  facts?: IssueFact[];
+  /**
+   * Whose logs belong to this issue: pods the agent took from its own
+   * inventory (never from the request or an in-cluster answer), so the app
+   * can show their logs around the time of the problem (GET /logs/context).
+   */
+  logs?: LogContext;
+  /** A link into Grafana Explore with the issue's pods and time range (Loki), when Grafana's URL is known. */
+  explore?: string;
+}
+
+export interface IssueFact {
+  label: Text;
+  value: string | Text;
+  tone?: 'ok' | 'warning' | 'critical' | 'muted';
+}
+
+export interface LogContext {
+  namespace: string;
+  /** The workload the pods belong to, for the title and for Loki's label selection. */
+  workload?: { kind: string; name: string };
+  pods: string[];
+  /** ISO start of the interesting window (the problem's window, or a little before). */
+  from: string;
 }
 
 /**

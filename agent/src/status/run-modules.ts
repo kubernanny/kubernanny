@@ -1,5 +1,6 @@
 import { CheckStatus, Issue, Severity, worst } from '../checks/types';
 import { Detected } from '../discovery/discovery';
+import { explainIssue } from '../explain/explain';
 import { errorText, raw, t, Text } from '../i18n/text';
 import type { Inventory, InventoryKind } from '../inventory/inventory';
 import { componentDetails, componentStats } from '../modules/component-details';
@@ -175,7 +176,7 @@ export function mergeIssues(core: ModuleOutcome[], components: ModuleOutcome[]):
   for (const { view, issues } of [...core, ...components]) {
     for (const issue of issues) {
       if (!byId.has(issue.id)) {
-        byId.set(issue.id, { ...issue, module: view.id, since: '' });
+        byId.set(issue.id, { ...issue, ...explainIssue(view.id, issue.explain), module: view.id, since: '' });
       }
     }
   }
