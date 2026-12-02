@@ -7,6 +7,7 @@ import { AppApi, appRoutes } from './app.routes';
 import { DevicesService } from './auth/devices.service';
 import { IdentityService } from './auth/identity.service';
 import { principalOf } from './auth/principal';
+import { BackupCheckService, loadBackupCheckConfig } from './backup-check/backup-check.service';
 import { CONFIG, Config, loadConfig } from './config';
 import { DemoKubeClient } from './demo/demo-cluster';
 import { E2eApi, e2eRoutes } from './e2e/e2e.routes';
@@ -79,6 +80,8 @@ export class Agent {
   readonly rollbacks: RollbackService;
   /** The problem history and the own CPU and memory record in the ConfigMap `kubernanny-history`. */
   readonly history: HistoryStore;
+  /** Restore check prototype (docs/backup-check/), off unless BACKUP_CHECK=on; never in the demo. */
+  readonly backupCheck: BackupCheckService | null;
   /** Which pod is in charge during a rolling update (POD_NAME set: a Lease; else always this one). */
   readonly leader: Leader;
   /** Every route the agent answers, public or guarded (`auth/public-routes.spec.ts` checks the public ones). */
@@ -151,6 +154,8 @@ export class Agent {
     this.rollbacks = new RollbackService(kube, this.settings, this.status, this.notifier);
     this.status.notifies = isLeader;
     this.history = new HistoryStore(config, kube, this.incidents, this.status.metrics, isLeader);
+    const backupCheck = config.demo ? null : loadBackupCheckConfig();
+    this.backupCheck = backupCheck?.enabled ? new BackupCheckService(kube as KubeClient, backupCheck, isLeader) : null;
     this.status.afterRun = () => this.history.schedule();
 
     this.routes = [
@@ -268,6 +273,7 @@ export class Agent {
       }
     });
     this.leader.start();
+    this.backupCheck?.start();
     this.initialized = true;
   }
 
@@ -404,6 +410,7 @@ export class Agent {
       this.status.onApplicationShutdown();
       await this.history.flush();
     }
+    this.backupCheck?.stop();
     await this.leader.release();
     this.relay.onModuleDestroy();
     await this.internal.close();

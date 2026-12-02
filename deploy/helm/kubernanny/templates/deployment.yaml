@@ -187,6 +187,18 @@ spec:
             - name: GRAFANA_LOKI_DATASOURCE
               value: {{ .Values.logs.grafanaLokiDatasource | quote }}
             {{- end }}
+            {{- if .Values.backupCheck.enabled }}
+            - name: BACKUP_CHECK
+              value: "on"
+            - name: BACKUP_CHECK_NAMESPACE
+              value: {{ .Values.backupCheck.namespace | quote }}
+            - name: BACKUP_CHECK_TARGETS
+              value: {{ .Values.backupCheck.targets | toJson | quote }}
+            - name: BACKUP_CHECK_INTERVAL_HOURS
+              value: {{ .Values.backupCheck.intervalHours | int | toString | quote }}
+            - name: BACKUP_CHECK_TIMEOUT_MINUTES
+              value: {{ .Values.backupCheck.timeoutMinutes | int | toString | quote }}
+            {{- end }}
             {{- if not .Values.history.persist }}
             - name: HISTORY_PERSIST
               value: "off"

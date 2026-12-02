@@ -102,6 +102,29 @@ logs:
   # uid (or name) of Grafana's Loki data source for those links.
   grafanaLokiDatasource: loki
 
+# Restore check (PROTOTYPE, off): restores a CloudNativePG backup into a
+# sandbox namespace on a schedule, checks that the database starts and holds
+# tables, and deletes everything again. docs/backup-check/ (not on the
+# website). The agent gets write access ONLY in the sandbox namespace; it
+# never reads Secrets: put an ObjectStore (barman-cloud plugin) with READ-ONLY
+# credentials for each target into the sandbox yourself.
+backupCheck:
+  enabled: false
+  # Created by the chart unless createNamespace is false. Must not hold anything else.
+  namespace: kubernanny-restore-test
+  createNamespace: true
+  # - namespace: shop            # the source Cluster (only read)
+  #   cluster: shop-db
+  #   objectStore: shop-store    # ObjectStore in the sandbox namespace
+  #   serverName: shop-db        # optional, default: from the source's plugin or its name
+  #   storageSize: 5Gi           # optional, default: the source's
+  #   freshness:                 # optional: newest timestamp in the restored data
+  #     database: shop
+  #     sql: select max(created_at) from orders
+  targets: []
+  intervalHours: 168
+  timeoutMinutes: 60
+
 checks:
   intervalSeconds: 60
   certWarnDays: 14
