@@ -712,8 +712,25 @@ export const en = {
 
   // ---------- ingress controllers (Traefik, ingress-nginx) ----------
   'ingress.errors.title': (p) => `${p.route}: ${p.pct} % server errors`,
-  'ingress.errors.cause': (p) =>
-    `${p.errors} of ${p.requests} requests in the last 15 minutes ended in a 5xx. Usually the backend behind it is not ready or crashing.`,
+  'ingress.errors.counts': (p) => `${p.errors} of ${p.requests} requests in the last 15 minutes ended in a 5xx.`,
+  'ingress.code.500': 'Mostly 500: an error in the app itself; its logs show it.',
+  'ingress.code.502':
+    "Mostly 502: the ingress got no valid answer from the backend, usually because a pod was not reachable just then (restarting, not ready, connection dropped). The app's logs often do not show it.",
+  'ingress.code.503': 'Mostly 503: no ready pod behind the service, or the app reports overload itself.',
+  'ingress.code.504': 'Mostly 504: the backend did not answer in time, slow requests or an overloaded pod.',
+  'ingress.code.other': 'Usually the backend behind it is not ready or crashing.',
+  'ingress.backend.none': (p) => `No pod runs behind service ${p.service} right now.`,
+  'ingress.backend.restarting': (p) =>
+    `The backend restarted ${p.n === 1 ? 'once' : `${p.n} times`} in these 15 minutes (${p.reason}).`,
+  'ingress.backend.notReady': (p) => `Only ${p.ready} of ${p.total} pods of the backend are ready.`,
+  'ingress.backend.healthy':
+    "The backend's pods are ready and did not restart: the error more likely comes from the app or what it depends on.",
+  'ingress.fact.codes': 'Status codes',
+  'ingress.fact.recent': 'Last 5 minutes',
+  'ingress.fact.p95': 'Answer time (p95)',
+  'ingress.fact.backend': 'Backend',
+  'ingress.fact.backendValue': (p) => `${p.name}, ${p.ready}/${p.total} ready`,
+  'ingress.fact.restarts': 'Restarts (15 min)',
   'ingress.stat.routes': 'Routes',
   'ingress.stat.busy': 'With traffic (15 min)',
   'ingress.stat.failing': 'With many errors',
@@ -761,6 +778,68 @@ export const en = {
   'gatekeeper.stat.violations': 'Violations',
 
   // ---------- node clocks ----------
+  'explain.nodes':
+    "Reads each node's state from the Kubernetes API (Ready, pressure conditions, cordoned), memory from metrics-server and the root disk from node-exporter via Prometheus. Memory warns at 90 %, critical at 97 %; disk at 85 % and 95 %. A cordoned node that is rebooting (kured) is only a warning.",
+  'explain.nodeClocks':
+    "How far each node's clock is off its time source, from node-exporter via Prometheus. Warning above 0.5 s, critical above 5 s; also a warning when the kernel has reported the clock as not synchronised for 5 minutes.",
+  'explain.etcd':
+    'Checks the etcd pods in kube-system: a member down is a warning, lost quorum is critical. On RKE2 and k3s also the etcd snapshots: none, failed, or older than 26 h.',
+  'explain.apiserver':
+    'Reads the certificate the API server presents on connect. Expiring within 30 days is a warning, within 7 days critical. RKE2 and k3s renew it on restart.',
+  'explain.kubernetesSupport':
+    'Compares your Kubernetes minor version with a built-in table of end-of-support dates from kubernetes.io. A warning from 60 days before the end. With Prometheus also deprecated APIs still in use that the next upgrade removes.',
+  'explain.pods':
+    'From the pods and workloads in the Kubernetes API, no Prometheus needed: containers in CrashLoopBackOff or with an image error (critical), pods Pending for more than 10 minutes, workloads without a ready replica, failed Jobs. Several pods of one workload are one issue.',
+  'explain.pdb':
+    'A PodDisruptionBudget that allows zero disruptions while all its pods are healthy: a drain (kured, an upgrade) cannot evict the pod and waits.',
+  'explain.hpa':
+    "Reads each HorizontalPodAutoscaler's conditions: no metrics for 3 minutes, unable to scale, or running at its maximum.",
+  'explain.volumes':
+    'PVCs from the Kubernetes API: Lost is critical, Pending for more than 5 minutes a warning. How full they are comes from the kubelet via Prometheus: warning at 85 %, critical at 95 %.',
+  'explain.standardAlerts':
+    "The generally valid alerts of the community rule sets (etcd, Kubernetes, node-exporter, CoreDNS, Prometheus), with the same queries and thresholds as kube-prometheus-stack, against your Prometheus. The condition must hold for the rule's whole window, so a short spike does not alarm.",
+  'explain.security':
+    'From the pod specs, with no extra permissions: privileged containers are a warning; host access, root, no memory limit and images without a fixed tag are hints. A hint can be accepted with a reason in an annotation on the workload.',
+  'explain.vulnerabilities':
+    'Matches the versions of Kubernetes and 13 recognised components against OSV.dev. Critical only for a critical advisory with a fix on a component reachable through an ingress. It does not see your own images; Trivy Operator does.',
+  'explain.imageUpdates':
+    'Asks the registry for newer tags of recognised components with a plain version tag. Always a hint.',
+  'explain.longhorn':
+    "Reads Longhorn's own objects: a degraded volume is a warning, a faulted one critical, plus nodes, free space (warning below 15 %, critical below 5 %), the backup target, and the age and failures of backups (from 26 h).",
+  'explain.certManager':
+    "Reads cert-manager's Certificates: expired is critical, not ready or expiring within 14 days a warning, within 3 days critical. cert-manager renews 30 days early, so a warning means renewal is failing.",
+  'explain.argocd':
+    'Reads Argo CD\'s Applications: Degraded or Missing and failed syncs are critical; an automated app out of sync is a warning. A manual app with a change waiting is not a problem but "ready to sync".',
+  'explain.cnpg':
+    "Reads CloudNativePG's Clusters: no ready instance is critical, so is failing WAL archiving (the primary fills its disk otherwise); a last backup older than 26 h is a warning, older than 52 h critical.",
+  'explain.prometheus': 'Scrape targets Prometheus reports as down (up == 0), per job.',
+  'explain.alertmanager':
+    'Your own alerts from Alertmanager, active and not silenced: severity=critical becomes critical, warning a warning. Silencing in Alertmanager works here too.',
+  'explain.grafana': "Asks Grafana's /api/health: a database that is not ok is a warning.",
+  'explain.loki': "Asks Loki's /ready: anything but ready is a warning.",
+  'explain.kured':
+    "A node holding kured's reboot lock for more than 2 hours: no other node reboots, and security updates wait.",
+  'explain.systemUpgrade': 'A System Upgrade Controller plan that cannot resolve its version.',
+  'explain.velero':
+    'The newest backup of each Velero schedule: failed is critical, partially failed or older than 26 h a warning.',
+  'explain.reconciled':
+    "Reads the operator's objects (Flux, External Secrets, Infisical): a Ready condition that is False is a warning with the controller's message.",
+  'explain.gatus': "Reads Gatus' endpoints: a failed newest result is a warning per Gatus group.",
+  'explain.uptimeKuma': 'Reads a published Uptime Kuma status page: monitors that are down right now.',
+  'explain.rookCeph':
+    "Ceph's own health: HEALTH_WARN is a warning, HEALTH_ERR critical; raw use warns at 75 %, critical at 85 %.",
+  'explain.ingress':
+    "The share of 5xx answers per route over the last 15 minutes, from your ingress controller's counters in your Prometheus. Only from 200 requests and 10 errors, so a quiet service never alarms; warning above 5 %, critical above 25 %.",
+  'explain.policies':
+    'Violations of Kyverno or Gatekeeper policies are hints. A warning only when an enforcing policy reports errors or is not ready.',
+  'explain.trivy':
+    "Reads Trivy Operator's VulnerabilityReports; nothing leaves the cluster. Critical for a critical advisory with a fix on a workload reachable through an ingress.",
+  'explain.metricsServer':
+    'Health of metrics-server. Without it there are no CPU and memory figures for nodes and pods.',
+  'explain.component':
+    'For a recognised component without a deep check of its own: whether its workloads are ready and whether pods crash, from the Kubernetes API.',
+  'error.logsContextOff': 'Logs around problems are switched off (Helm logs.context or the Logs action).',
+  'error.logsBrowseOff': 'Browsing logs is switched off (Helm logs.browse or the Logs action).',
   'module.nodeClocks.name': 'Node clocks',
   'module.nodeClocks.description':
     "Checks how far each node's clock is off its time source (node-exporter via Prometheus).",

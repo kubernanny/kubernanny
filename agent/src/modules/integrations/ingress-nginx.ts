@@ -2,7 +2,14 @@ import { t } from '../../i18n/text';
 import { routeDetails } from '../details';
 import { Integration } from '../module';
 import { ModuleContext, ModuleResult } from '../types';
-import { evaluateErrorRates, failingRoutes, noPrometheus, routeTraffic, trafficStats } from './ingress-errors';
+import {
+  evaluateErrorRates,
+  failingRoutes,
+  noPrometheus,
+  routeEvidence,
+  routeTraffic,
+  trafficStats,
+} from './ingress-errors';
 
 /** Server errors per Ingress, from the controller's `nginx_ingress_controller_requests` (its metrics endpoint scraped by Prometheus). */
 export class IngressNginxIntegration extends Integration {
@@ -22,10 +29,19 @@ export class IngressNginxIntegration extends Integration {
       'status',
       'ingress!=""',
     );
-    const issues = evaluateErrorRates(
-      this.id,
-      routes.filter((r) => r.route.includes('/')),
-    );
+    const named = routes.filter((r) => r.route.includes('/'));
+    let issues = evaluateErrorRates(this.id, named);
+    if (issues.length > 0) {
+      const evidence = await routeEvidence(
+        ctx.prom,
+        'nginx_ingress_controller_requests',
+        ['namespace', 'ingress'],
+        'status',
+        'ingress!=""',
+        'nginx_ingress_controller_request_duration_seconds_bucket',
+      );
+      issues = evaluateErrorRates(this.id, named, { ...evidence, inv: ctx.inv, now: ctx.now });
+    }
     return {
       issues,
       stats: trafficStats(routes, issues),

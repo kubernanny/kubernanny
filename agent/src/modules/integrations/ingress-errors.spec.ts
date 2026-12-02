@@ -89,3 +89,118 @@ describe('Traefik and ingress-nginx', () => {
     expect(await routeTraffic(prom, 'm', ['router'], 'code')).toEqual([{ route: 'x', requests: 10, errors: 2 }]);
   });
 });
+
+describe('the evidence behind a 5xx issue', () => {
+  const NOW = new Date('2026-12-02T18:20:00Z');
+  const pod = (name: string, ready: boolean, finishedAt?: string, reason = 'OOMKilled') =>
+    ({
+      metadata: {
+        name,
+        namespace: 'default',
+        labels: { app: 'web', 'pod-template-hash': 'abc12' },
+        ownerReferences: [{ kind: 'ReplicaSet', name: 'pantrist-web-app-chart-abc12' }],
+      },
+      status: {
+        phase: 'Running',
+        conditions: [{ type: 'Ready', status: ready ? 'True' : 'False' }],
+        containerStatuses: [
+          {
+            name: 'web',
+            restartCount: finishedAt ? 1 : 0,
+            lastState: finishedAt ? { terminated: { reason, finishedAt } } : {},
+          },
+        ],
+      },
+    }) as never;
+  const inv = {
+    services: [
+      {
+        metadata: { name: 'pantrist-web-app-chart', namespace: 'default' },
+        spec: { selector: { app: 'web' }, ports: [{ port: 4000 }] },
+      },
+      // A longer name with the same prefix must not be taken for it.
+      {
+        metadata: { name: 'pantrist-web-app-chart-api', namespace: 'default' },
+        spec: { selector: { app: 'api' }, ports: [{ port: 4000 }] },
+      },
+    ],
+    pods: [pod('web-1', true), pod('web-2', false, '2026-12-02T18:12:00Z')],
+    ingresses: [],
+    ingressRoutes: [],
+  } as never;
+  const route = 'default-pantrist-web-app-chart-4000@kubernetes';
+
+  it('names the codes, the last minutes, the answer time and the backend, and says what the main code means', () => {
+    const [issue] = evaluateErrorRates('traefik', [{ route, requests: 483, errors: 82 }], {
+      codes: new Map([[route, { '502': 70, '504': 12 }]]),
+      recent: new Map([[route, 0.12]]),
+      p95: new Map([[route, 0.98]]),
+      inv,
+      now: NOW,
+    });
+    expect(de(issue!.title)).toBe(`${route}: 17 % Serverfehler`);
+    expect(issue!.facts!.map((f) => [de(f.label), typeof f.value === 'string' ? f.value : de(f.value)])).toEqual([
+      ['Statuscodes', '502 × 70, 504 × 12'],
+      ['Letzte 5 Minuten', '12 %'],
+      ['Antwortzeit (p95)', '980 ms'],
+      ['Backend', 'Deployment pantrist-web-app-chart, 1/2 bereit'],
+      ['Neustarts (15 min)', '1 (OOMKilled)'],
+    ]);
+    const cause = de(issue!.cause);
+    expect(cause).toContain('82 von 483 Anfragen');
+    expect(cause).toContain('Meist 502');
+    expect(cause).toContain('einmal neu gestartet (OOMKilled)');
+    expect(issue!.logs).toEqual({
+      namespace: 'default',
+      workload: { kind: 'Deployment', name: 'pantrist-web-app-chart' },
+      pods: ['web-1', 'web-2'],
+      from: '2026-12-02T18:05:00.000Z',
+    });
+  });
+
+  it('says so when the backend looks healthy: then the error is in the app', () => {
+    const healthy = { ...(inv as object), pods: [pod('web-1', true)] } as never;
+    const [issue] = evaluateErrorRates('traefik', [{ route, requests: 483, errors: 82 }], {
+      codes: new Map([[route, { '500': 82 }]]),
+      inv: healthy,
+      now: NOW,
+    });
+    expect(de(issue!.cause)).toContain('Meist 500');
+    expect(de(issue!.cause)).toContain('Der Fehler kommt eher aus der App');
+  });
+
+  it('finds the backend of an ingress-nginx route and of an Ingress router, and nothing for an unknown route', () => {
+    const withIngress = {
+      ...(inv as object),
+      ingresses: [
+        {
+          metadata: { name: 'web', namespace: 'default' },
+          spec: { rules: [{ http: { paths: [{ backend: { service: { name: 'pantrist-web-app-chart' } } }] } }] },
+        },
+      ],
+    } as never;
+    const nginx = evaluateErrorRates('ingress-nginx', [{ route: 'default/web', requests: 500, errors: 100 }], {
+      inv: withIngress,
+      now: NOW,
+    });
+    expect(nginx[0]!.logs?.pods).toEqual(['web-1', 'web-2']);
+    const router = evaluateErrorRates(
+      'traefik',
+      [{ route: 'default-web-www-example-com@kubernetes', requests: 500, errors: 100 }],
+      { inv: withIngress, now: NOW },
+    );
+    expect(router[0]!.logs?.workload).toEqual({ kind: 'Deployment', name: 'pantrist-web-app-chart' });
+    const unknown = evaluateErrorRates('traefik', [{ route: 'x@file', requests: 500, errors: 100 }], { inv, now: NOW });
+    expect(unknown[0]!.logs).toBeUndefined();
+  });
+
+  it('asks Prometheus for the evidence only when a route fails', async () => {
+    const quiet = fakeProm('traefik_router_requests_total', [[{ router: 'web@kubernetes' }, 1000, 1]]);
+    await new TraefikIntegration().run(ctx(quiet), det, () => true);
+    expect(quiet.queries).toHaveLength(2);
+    const failing = fakeProm('traefik_router_requests_total', [[{ router: 'web@kubernetes' }, 1000, 400]]);
+    await new TraefikIntegration().run(ctx(failing), det, () => true);
+    expect(failing.queries.some((q) => q.startsWith('histogram_quantile(0.95'))).toBe(true);
+    expect(failing.queries.some((q) => q.includes('traefik_router_request_duration_seconds_bucket'))).toBe(true);
+  });
+});

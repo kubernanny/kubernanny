@@ -145,7 +145,7 @@ export function dedupeAlerts(byId: Map<string, IssueView>, views: ModuleView[], 
     }
     const kept = rebuilt.get(id);
     if (kept) {
-      byId.set(id, { ...kept, module: issue.module, since: issue.since });
+      byId.set(id, { ...kept, explain: issue.explain, docs: issue.docs, module: issue.module, since: issue.since });
     } else if (!id.endsWith('/more')) {
       byId.delete(id);
     }

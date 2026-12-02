@@ -182,6 +182,8 @@ Every switch of `values.yaml` (a test fails when one is added without a row here
 | `notifications.appPush.deadman.enabled: false` | yes |  |  | no Deposit frame with dead man's switch messages on the relay connection (the first frame of each connection clears what an earlier run left) | the app shows "Warn when the agent goes silent" as switched off in the deployment |
 | `history.persist: false` | yes | `get` and `patch` on the ConfigMap `kubernanny-history` in the Role |  |  | no ConfigMap `kubernanny-history`: the problem history, the weekly report and the own CPU and memory record live in memory only and start again with every restart or rollout |
 | `ingress.enabled: false (default)` | yes |  |  |  | no Ingress object: the agent is reachable only inside the cluster (or through the relay) |
+| `logs.context: false` | yes |  | `GET /api/logs/context` answers 403: no logs around a problem (the `logs` action still reads a crashing pod) |  |  |
+| `logs.browse: false (default)` | yes |  | `GET /api/logs/workloads` and `/api/logs/search` answer 403: a device reads no logs but those of pods with a problem |  |  |
 | `serviceMonitor.enabled: false (default)` | yes |  |  |  | no ServiceMonitor; `/metrics` on port 9100 stays, without names |
 | `networkPolicy.enabled: true` | yes |  |  |  | adds a NetworkPolicy: port 8080 only from the ingress controller namespace, 9100 only from the monitoring namespace |
 | `networkPolicy.egress.enabled: true` | yes |  |  | everything except DNS, the API server, the monitoring namespace and the HTTPS rules below |  |

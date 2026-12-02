@@ -130,6 +130,18 @@ export const SWITCHES: readonly HardSwitch[] = [
     other: 'no Ingress object: the agent is reachable only inside the cluster (or through the relay)',
   },
   {
+    value: 'logs.context',
+    set: 'logs.context: false',
+    hard: true,
+    routes: '`GET /api/logs/context` answers 403: no logs around a problem (the `logs` action still reads a crashing pod)',
+  },
+  {
+    value: 'logs.browse',
+    set: 'logs.browse: false (default)',
+    hard: true,
+    routes: '`GET /api/logs/workloads` and `/api/logs/search` answer 403: a device reads no logs but those of pods with a problem',
+  },
+  {
     value: 'serviceMonitor.enabled',
     set: 'serviceMonitor.enabled: false (default)',
     hard: true,

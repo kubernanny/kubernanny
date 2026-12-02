@@ -110,6 +110,39 @@ describe('agent against the demo cluster', () => {
     expect(list.find((d: { id: string }) => d.id === deviceId).name).toBe('evil Nest fake script');
   });
 
+  it('explains every issue and backs the 5xx share of a route with codes, answer time, backend and logs', async () => {
+    const { body } = await phone.get('/status', 200);
+    for (const issue of body.issues) {
+      expect(typeof issue.explain, issue.id).toBe('string');
+      expect(issue.docs, issue.id).toMatch(/^checks#/);
+    }
+    const forum = body.issues.find((i: { id: string }) => i.id.startsWith('traefik/errors/discourse'));
+    expect(forum.facts.map((f: { label: string }) => f.label)).toEqual([
+      'Statuscodes',
+      'Letzte 5 Minuten',
+      'Antwortzeit (p95)',
+      'Backend',
+    ]);
+    expect(forum.cause).toContain('Meist 502');
+    expect(forum.logs).toMatchObject({ namespace: 'discourse', workload: { kind: 'Deployment', name: 'discourse' } });
+
+    const features = (await phone.get('/logs/features', 200)).body;
+    // Browsing is off unless the deployment switches it on; Grafana's address comes from its ingress.
+    expect(features).toEqual({
+      context: true,
+      browse: false,
+      source: 'loki',
+      grafana: { url: 'https://monitoring.home.example', datasource: 'loki' },
+    });
+    const logs = (await phone.get(`/logs/context?issue=${encodeURIComponent(forum.id)}&level=error`, 200)).body;
+    expect(logs.source).toBe('loki');
+    expect(logs.lines.length).toBeGreaterThan(0);
+    expect(logs.lines.every((l: { level: string }) => l.level === 'error')).toBe(true);
+    expect((await phone.get('/logs/search?namespace=discourse&kind=Deployment&name=discourse', 403)).body.code).toBe(
+      'LOGS_OFF',
+    );
+  });
+
   it('lets a paired device create a code (and a link with the agent key) for the next one', async () => {
     const { body } = await phone.post('/pair/code', undefined, 200);
     expect(body.app).toContain(`key=${app.get(IdentityService).publicKey}`);

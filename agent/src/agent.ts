@@ -20,6 +20,8 @@ import { IncidentsService } from './incidents/incidents.service';
 import { KubeClient } from './kube/kube-client';
 import { Leader, LeaderElection, SoleLeader } from './lease/leader';
 import { Logger } from './logger';
+import { LogsApi, logsRoutes } from './logs/logs.routes';
+import { LogsService } from './logs/logs.service';
 import { AcceptanceApi, acceptanceRoutes } from './modules/vulnerabilities/acceptance.routes';
 import { AcceptanceService } from './modules/vulnerabilities/acceptance.service';
 import { NotifiedStore } from './notify/notified-store';
@@ -181,6 +183,17 @@ export class Agent {
       ...acceptanceRoutes(new AcceptanceApi(this.acceptance, this.status)),
       ...pushRoutes(new PushApi(this.appPush, config)),
       ...rollbackRoutes(new RollbackApi(this.rollbacks)),
+      ...logsRoutes(
+        new LogsApi(
+          new LogsService(
+            kube,
+            config,
+            () => this.status.state(),
+            (id) => this.status.findIssue(id),
+            () => this.settings.actionOn('logs'),
+          ),
+        ),
+      ),
     ];
     this.handler = createHttpHandler({
       routes: this.routes,

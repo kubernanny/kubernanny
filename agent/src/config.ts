@@ -99,6 +99,23 @@ export function checkNotifyUrl(name: string, raw: string | undefined): string | 
   return raw;
 }
 
+/** GRAFANA_URL: only handed to the app as the base of a link, never fetched by the agent; http or https. */
+export function checkGrafanaUrl(raw: string | undefined): string | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('GRAFANA_URL is not a URL');
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error('GRAFANA_URL must be an http or https URL');
+  }
+  return raw.replace(/\/+$/, '');
+}
+
 /**
  * LANGUAGE: `en` (default) or `de`. glibc reads the same variable as a list
  * like `de_DE:en`, so a value in that form counts by its first entry; anything
@@ -312,6 +329,16 @@ export interface Config {
    * restart continues the week. Absent counts as on; never in the demo.
    */
   historyPersist?: boolean;
+  /** Logs around an open problem (GET /logs/context), within the `logs` action's switch. LOGS_CONTEXT, default on. */
+  logsContext?: boolean;
+  /** Logs of any workload with search (GET /logs/search). LOGS_BROWSE, default off: widens what a device can read. */
+  logsBrowse?: boolean;
+  /** Loki's query API, if not the detected service (LOKI_URL). Plain http only to in-cluster hosts. */
+  lokiUrl?: string;
+  /** Grafana's address as the phone reaches it, for links into Explore (GRAFANA_URL); else the detected ingress. */
+  grafanaUrl?: string;
+  /** The uid (or name) of Grafana's Loki data source for those links (GRAFANA_LOKI_DATASOURCE, default "loki"). */
+  grafanaLokiDatasource?: string;
 }
 
 /** A status page slug goes into a URL path: letters, digits and dashes only, as Uptime Kuma itself allows. */
@@ -388,6 +415,11 @@ export function loadConfig(): Config {
     shutdownDelaySeconds: num('SHUTDOWN_DELAY_SECONDS', 5),
     readyTimeoutSeconds: num('READY_TIMEOUT_SECONDS', 90),
     historyPersist: parseSwitch('HISTORY_PERSIST', process.env.HISTORY_PERSIST, true),
+    logsContext: parseSwitch('LOGS_CONTEXT', process.env.LOGS_CONTEXT, true),
+    logsBrowse: parseSwitch('LOGS_BROWSE', process.env.LOGS_BROWSE, demo !== null),
+    lokiUrl: checkNotifyUrl('LOKI_URL', process.env.LOKI_URL || undefined),
+    grafanaUrl: checkGrafanaUrl(process.env.GRAFANA_URL || undefined),
+    grafanaLokiDatasource: process.env.GRAFANA_LOKI_DATASOURCE || 'loki',
   };
 }
 
