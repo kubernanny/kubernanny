@@ -642,6 +642,7 @@
     "argocd",
     "argocd-image-updater",
     "authentik",
+    "backup-check",
     "blackbox-exporter",
     "calico",
     "cert-manager",

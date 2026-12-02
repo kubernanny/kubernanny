@@ -112,6 +112,7 @@ spec:
             {{- $enabledModules := list }}
             {{- if .Values.vulnerabilities.enabled }}{{- $enabledModules = append $enabledModules "vulnerabilities" }}{{- end }}
             {{- if (.Values.imageUpdates).enabled }}{{- $enabledModules = append $enabledModules "image-updates" }}{{- end }}
+            {{- if (.Values.backupCheck).enabled }}{{- $enabledModules = append $enabledModules "backup-check" }}{{- end }}
             {{- with $enabledModules }}
             - name: ENABLED_MODULES
               value: {{ join "," . | quote }}
@@ -196,6 +197,10 @@ spec:
               value: {{ .Values.backupCheck.targets | toJson | quote }}
             - name: BACKUP_CHECK_BARMAN_IMAGE
               value: {{ .Values.backupCheck.barmanImage | quote }}
+            {{- if .Values.backupCheck.successHint }}
+            - name: BACKUP_CHECK_SUCCESS_HINT
+              value: "on"
+            {{- end }}
             - name: BACKUP_CHECK_TIMEOUT_MINUTES
               value: {{ .Values.backupCheck.timeoutMinutes | int | toString | quote }}
             {{- end }}

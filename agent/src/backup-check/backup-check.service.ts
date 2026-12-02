@@ -2,6 +2,7 @@ import { int, parseSwitch } from '../config';
 import type { KubeClient } from '../kube/kube-client';
 import { KubeError } from '../kube/kube-client';
 import { Logger } from '../logger';
+import { backupCheckState } from './backup-check.check';
 import { RestoreCheckResult, RestoreTarget } from './plan';
 import { runCatalogCheck, runRestoreCheck, sweep } from './runner';
 import { BackupCheckStatus, dueChecks, mergeStatus, parseWindow, targetKey } from './schedule';
@@ -25,6 +26,8 @@ export interface BackupCheckConfig {
   barmanImage: string;
   /** Time zone of the targets' windows: the agent's TZ. */
   timeZone?: string;
+  /** A hint per target after a successful restore (BACKUP_CHECK_SUCCESS_HINT). */
+  successHint: boolean;
 }
 
 export const STATUS_CONFIGMAP = 'kubernanny-backup-check';
@@ -122,6 +125,7 @@ export function loadBackupCheckConfig(env: NodeJS.ProcessEnv = process.env): Bac
     maxBackupAgeHours: int('BACKUP_MAX_AGE_HOURS', env.BACKUP_MAX_AGE_HOURS, 26, 1, 24 * 365),
     barmanImage: env.BACKUP_CHECK_BARMAN_IMAGE || DEFAULT_BARMAN_IMAGE,
     timeZone: env.TZ || undefined,
+    successHint: parseSwitch('BACKUP_CHECK_SUCCESS_HINT', env.BACKUP_CHECK_SUCCESS_HINT, false),
   };
 }
 
@@ -141,8 +145,12 @@ export class BackupCheckService {
     private readonly kube: KubeClient,
     private readonly config: BackupCheckConfig,
     private readonly isLeader: () => boolean,
+    /** The module's switch in the app: off pauses the checks. */
+    private readonly moduleOn: () => boolean = () => true,
     private readonly now: () => Date = () => new Date(),
-  ) {}
+  ) {
+    backupCheckState.view = { targets: config.targets, status: null, successHint: config.successHint };
+  }
 
   start(firstTickMs = 5 * 60_000): void {
     if (!this.config.enabled || this.config.targets.length === 0) {
@@ -170,6 +178,11 @@ export class BackupCheckService {
     if (this.running || !this.isLeader()) {
       return [];
     }
+    if (!this.moduleOn()) {
+      // Still show the last results, but start nothing.
+      this.publish(await this.readStatus().catch(() => null));
+      return [];
+    }
     this.running = true;
     const results: RestoreCheckResult[] = [];
     try {
@@ -179,6 +192,7 @@ export class BackupCheckService {
         this.swept = true;
       }
       let status = await this.readStatus();
+      this.publish(status);
       for (const { target, kind } of dueChecks(this.config.targets, status, this.now(), this.config.timeZone)) {
         if (!this.isLeader()) {
           break;
@@ -203,6 +217,7 @@ export class BackupCheckService {
         );
         results.push(result);
         status = mergeStatus(status, result);
+        this.publish(status);
         await this.writeStatus(status).catch((e: unknown) =>
           this.logger.warn(`could not store the result: ${e instanceof Error ? e.message : String(e)}`),
         );
@@ -213,6 +228,11 @@ export class BackupCheckService {
       this.running = false;
     }
     return results;
+  }
+
+  /** Hands the results to the module (backup-check.check.ts), which turns them into issues on its next run. */
+  private publish(status: BackupCheckStatus | null): void {
+    backupCheckState.view = { targets: this.config.targets, status, successHint: this.config.successHint };
   }
 
   private path(): string {

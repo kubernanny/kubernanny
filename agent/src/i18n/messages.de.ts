@@ -1014,6 +1014,42 @@ export const de = {
   'rightsizing.cpuNone': 'Keine CPU reserviert: Unter Last bekommt der Pod, was übrig bleibt.',
   'rightsizing.cpuHigh': (p: { p95: string }) =>
     `95 % der Zeit unter ${p.p95}: Die Reservierung ist mehr als dreimal so hoch.`,
+  'module.backupCheck.name': 'Backup-Prüfung',
+  'module.backupCheck.description':
+    'Prüft, ob sich CloudNativePG-Backups wirklich wiederherstellen lassen: liest den Backup-Katalog im Object Store und stellt die Datenbank regelmäßig in einem eigenen Namespace wieder her (Prototyp, in Helm einzuschalten).',
+  'backupCheck.catalog.title': (p: { cluster: string }) => `Backup-Katalog von ${p.cluster} nicht in Ordnung`,
+  'backupCheck.restore.failed': (p: { cluster: string }) => `Backup von ${p.cluster} lässt sich nicht wiederherstellen`,
+  'backupCheck.restore.skipped': (p: { cluster: string }) => `Wiederherstellung von ${p.cluster} übersprungen`,
+  'backupCheck.restore.refused': (p: { cluster: string }) => `Wiederherstellung von ${p.cluster} nicht möglich`,
+  'backupCheck.restore.leftovers': (p: { cluster: string }) =>
+    `Wiederherstellungsprobe von ${p.cluster} hat Reste hinterlassen`,
+  'backupCheck.restore.old': (p: { cluster: string; age: string }) =>
+    `Letzte erfolgreiche Wiederherstellung von ${p.cluster} vor ${p.age}`,
+  'backupCheck.restore.oldCause': (p: { hours: number }) =>
+    `Sie soll alle ${p.hours} h laufen. Prüfe das Zeitfenster, die Größengrenze und das Log des Agents.`,
+  'backupCheck.restore.ok': (p: { cluster: string; age: string; minutes: number }) =>
+    `Backup von ${p.cluster} vor ${p.age} wiederhergestellt (${p.minutes} min)`,
+  'backupCheck.restore.okCause': (p: { tables: number }) =>
+    `Die Datenbank ist gestartet und hatte ${p.tables} Tabellen. Alles wieder aufgeräumt.`,
+  'backupCheck.cause': (p: { error: string }) => p.error,
+  'backupCheck.never': 'noch nie',
+  'backupCheck.notConfigured': 'nicht eingerichtet',
+  'backupCheck.summary.notConfigured': 'In Helm mit backupCheck.enabled und Zielen einschalten.',
+  'backupCheck.summary.ok': (p: { n: number }) =>
+    p.n === 0
+      ? 'Noch keine Wiederherstellung gelaufen.'
+      : `${p.n} ${p.n === 1 ? 'Datenbank' : 'Datenbanken'} erfolgreich wiederhergestellt.`,
+  'backupCheck.stat.state': 'Stand',
+  'backupCheck.stat.targets': 'Datenbanken',
+  'backupCheck.stat.restored': 'Wiederhergestellt',
+  'backupCheck.details.title': 'Datenbanken',
+  'backupCheck.details.restored': (p: { when: string; minutes: number; tables: number }) =>
+    `Wiederhergestellt ${p.when}, ${p.minutes} min, ${p.tables} Tabellen`,
+  'backupCheck.details.notRestored': 'Noch keine erfolgreiche Wiederherstellung',
+  'backupCheck.details.newest': (p: { age: string; count: number }) =>
+    `Neuestes Backup vor ${p.age}, ${p.count} im Speicher`,
+  'backupCheck.details.noCatalog': 'Katalog noch nicht gelesen',
+  'backupCheck.details.freshness': (p: { age: string }) => `Neueste Daten vor ${p.age}`,
   'module.nodeClocks.name': 'Uhren der Nodes',
   'module.nodeClocks.description':
     'Prüft, wie weit die Uhr jedes Nodes von der Zeitquelle abweicht (node-exporter über Prometheus).',

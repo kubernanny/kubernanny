@@ -96,7 +96,7 @@ Also at [kubernanny.app/docs](https://kubernanny.app/docs).
 
 | | |
 |---|---|
-| **Use it** | [Components](docs/COMPONENTS.md) · [Checks](docs/CHECKS.md) · [Security checks and updates](docs/SECURITY-CHECKS.md) · [Notifications](docs/NOTIFICATIONS.md) · [Logs](docs/LOGS.md) · [Screenshots](docs/SCREENSHOTS.md) |
+| **Use it** | [Components](docs/COMPONENTS.md) · [Checks](docs/CHECKS.md) · [Backup check](docs/BACKUP-CHECK.md) · [Security checks and updates](docs/SECURITY-CHECKS.md) · [Notifications](docs/NOTIFICATIONS.md) · [Logs](docs/LOGS.md) · [Screenshots](docs/SCREENSHOTS.md) |
 | **Run it** | [What runs in your cluster](docs/IN-CLUSTER.md) · [Permissions](docs/PERMISSIONS.md) · [Configuration](docs/CONFIGURATION.md) · [Remote access (relay)](docs/RELAY.md) |
 | **Review it** | [Security model](docs/SECURITY.md) · [Communication](docs/COMMUNICATION.md) · [Protocol](docs/PROTOCOL.md) · [Decisions](docs/decisions/README.md) |
 | **Change it** | [Architecture](docs/ARCHITECTURE.md) · [HTTP API](docs/API.md) · [Development](docs/DEVELOPMENT.md) · [Design](docs/DESIGN.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) |

@@ -1,6 +1,6 @@
 /**
  * One restore check round from the command line, for trying the prototype
- * against a THROWAWAY cluster (agent/src/backup-check/README.md), never a real one:
+ * against a THROWAWAY cluster (docs/BACKUP-CHECK.md), never a real one:
  *
  *   kubectl proxy --port 8001 &
  *   K8S_API_URL=http://127.0.0.1:8001 BACKUP_CHECK=on \

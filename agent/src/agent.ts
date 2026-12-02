@@ -80,7 +80,7 @@ export class Agent {
   readonly rollbacks: RollbackService;
   /** The problem history and the own CPU and memory record in the ConfigMap `kubernanny-history`. */
   readonly history: HistoryStore;
-  /** Restore check prototype (agent/src/backup-check/README.md), off unless BACKUP_CHECK=on; never in the demo. */
+  /** Restore check prototype (docs/BACKUP-CHECK.md), off unless BACKUP_CHECK=on; never in the demo. */
   readonly backupCheck: BackupCheckService | null;
   /** Which pod is in charge during a rolling update (POD_NAME set: a Lease; else always this one). */
   readonly leader: Leader;
@@ -155,7 +155,9 @@ export class Agent {
     this.status.notifies = isLeader;
     this.history = new HistoryStore(config, kube, this.incidents, this.status.metrics, isLeader);
     const backupCheck = config.demo ? null : loadBackupCheckConfig();
-    this.backupCheck = backupCheck?.enabled ? new BackupCheckService(kube as KubeClient, backupCheck, isLeader) : null;
+    this.backupCheck = backupCheck?.enabled
+      ? new BackupCheckService(kube as KubeClient, backupCheck, isLeader, () => this.settings.moduleOn('backup-check'))
+      : null;
     this.status.afterRun = () => this.history.schedule();
 
     this.routes = [

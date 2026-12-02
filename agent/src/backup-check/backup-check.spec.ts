@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { KubeError } from '../kube/kube-client';
+import { BackupCheckModule, backupCheckState, BackupCheckView, evaluateBackupChecks } from './backup-check.check';
 import { loadBackupCheckConfig, mergeStatus, parseTargets } from './backup-check.service';
 import { CATALOG_END, judgeCatalog, parseCatalog } from './catalog';
 import {
@@ -21,7 +22,7 @@ import {
   verifyScript,
 } from './plan';
 import { RestoreKube, runCatalogCheck, runRestoreCheck } from './runner';
-import { dueChecks, inWindow, minuteOfDay } from './schedule';
+import { BackupCheckStatus, dueChecks, inWindow, minuteOfDay } from './schedule';
 
 const SANDBOX = 'kubernanny-restore-test';
 const TARGET: RestoreTarget = { namespace: 'shop', cluster: 'shop-db', objectStore: 'store' };
@@ -657,5 +658,68 @@ describe('restore check: schedule', () => {
       'big:catalog',
       'small:restore',
     ]);
+  });
+});
+
+describe('backup check: the module', () => {
+  const NOW = new Date('2026-12-09T12:00:00Z');
+  const result = (over: Partial<RestoreCheckResult>): RestoreCheckResult => ({
+    kind: 'restore',
+    target: 'shop/shop-db',
+    runId: 'r',
+    startedAt: '2026-12-08T10:00:00Z',
+    finishedAt: '2026-12-08T10:12:00Z',
+    durationSeconds: 720,
+    ok: true,
+    stage: 'done',
+    leftovers: [],
+    databases: [{ db: 'shop', tables: 2, rows: 6200, bytes: 9_000_000 }],
+    ...over,
+  });
+  const view = (perTarget: BackupCheckStatus['targets'][string], successHint = false): BackupCheckView => ({
+    targets: [TARGET],
+    status: { v: 1, targets: { 'shop/shop-db': perTarget } },
+    successHint,
+  });
+  const ids = (issues: { id: string; severity: string }[]) => issues.map((i) => `${i.id}:${i.severity}`);
+
+  it('says nothing while all is well, and a hint per target only when asked', () => {
+    const ok = result({});
+    expect(evaluateBackupChecks(view({ restore: { last: ok, lastSuccess: ok } }), NOW)).toEqual([]);
+    expect(ids(evaluateBackupChecks(view({ restore: { last: ok, lastSuccess: ok } }, true), NOW))).toEqual([
+      'backup-check/shop/shop-db/restore-ok:info',
+    ]);
+  });
+
+  it('makes a failed restore critical: a backup that does not restore is data at risk', () => {
+    const ok = result({});
+    const bad = result({ ok: false, stage: 'verify', error: 'the restored databases contain no tables' });
+    const issues = evaluateBackupChecks(view({ restore: { last: bad, lastSuccess: ok } }), NOW);
+    expect(ids(issues)).toEqual(['backup-check/shop/shop-db/restore:critical']);
+  });
+
+  it('warns about a skipped restore, a failed catalog and an old last success', () => {
+    const skipped = result({ ok: false, stage: 'skipped', error: 'above maxSizeGi' });
+    const cat = result({
+      kind: 'catalog',
+      ok: false,
+      stage: 'catalog',
+      error: 'no completed backup in the object store',
+    });
+    expect(ids(evaluateBackupChecks(view({ restore: { last: skipped }, catalog: { last: cat } }), NOW))).toEqual([
+      'backup-check/shop/shop-db/catalog:warning',
+      'backup-check/shop/shop-db/restore:warning',
+    ]);
+    const old = result({ finishedAt: '2026-11-20T10:00:00Z' });
+    expect(ids(evaluateBackupChecks(view({ restore: { last: old, lastSuccess: old } }), NOW))).toEqual([
+      'backup-check/shop/shop-db/restore-age:warning',
+    ]);
+  });
+
+  it('shows "not set up" while the check is off', async () => {
+    backupCheckState.view = null;
+    const out = await new BackupCheckModule().run({ now: NOW } as never, () => true);
+    expect(out.issues).toEqual([]);
+    expect(out.summary).toMatchObject({ $t: 'backupCheck.summary.notConfigured' });
   });
 });
