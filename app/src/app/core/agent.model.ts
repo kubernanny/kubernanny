@@ -106,6 +106,19 @@ export interface Issue {
   facts?: IssueFact[];
   /** Pods whose logs belong to the issue, for logs around the problem and links into Grafana. */
   logs?: LogContext;
+  /** What changed shortly before the issue began: the likely trigger (agents from 0.6 on). */
+  change?: IssueChange;
+}
+
+export interface IssueChange {
+  kind: 'sync' | 'rollout';
+  at: string;
+  minutesBefore?: number;
+  app?: string;
+  revision?: string;
+  image?: string;
+  workload?: { namespace: string; kind: string; name: string };
+  rollback?: { namespace: string; app: string };
 }
 
 export interface IssueFact {

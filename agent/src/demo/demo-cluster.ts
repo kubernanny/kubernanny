@@ -727,7 +727,7 @@ function buildDemoCluster(now: Date, scenario: DemoScenario = 'broken'): Map<str
           namespace: w.ns,
           labels: { ...labels, ...(w.kind === 'Deployment' ? { 'pod-template-hash': hashPart } : {}) },
           ownerReferences: [owner],
-          creationTimestamp: iso(crash ? 2 * H : isReady ? age / 3 : 40 * 60_000),
+          creationTimestamp: iso(crash ? 12 * 60_000 : isReady ? age / 3 : 40 * 60_000),
           ...(stranded ? { deletionTimestamp: iso(26 * 60_000) } : {}),
         },
         spec: { ...template.spec, nodeName: stranded ? 'rke2-node-2' : node },
@@ -1246,6 +1246,9 @@ function buildDemoCluster(now: Date, scenario: DemoScenario = 'broken'): Map<str
       status: {
         sync: {
           status: sync,
+          ...(broken && name === 'social-importer-chart'
+            ? { revision: '7c2e9a41b5d3f6082e4c1a9b7d5f3e1c0a2b4d6e' }
+            : {}),
           ...(name === ROLLBACK_APP
             ? { revision: ROLLBACK_HISTORY[2]!.revision }
             : PENDING_APPS[name]
@@ -1261,6 +1264,18 @@ function buildDemoCluster(now: Date, scenario: DemoScenario = 'broken'): Map<str
                 message: FAILED_PATCH_MESSAGE,
                 operation: { sync: { syncOptions: ['CreateNamespace=true', 'ServerSideApply=true'] } },
                 syncResult: { revision: '4e6a8c0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c' },
+              },
+            }
+          : {}),
+        // Broken: social-importer started crashing right after its last sync (a new image), so the
+        // crash issue names that change.
+        ...(broken && name === 'social-importer-chart'
+          ? {
+              operationState: {
+                phase: 'Succeeded',
+                startedAt: iso(15 * 60_000),
+                finishedAt: iso(14 * 60_000),
+                syncResult: { revision: '7c2e9a41b5d3f6082e4c1a9b7d5f3e1c0a2b4d6e' },
               },
             }
           : {}),
@@ -1940,6 +1955,28 @@ function prometheusAnswer(path: string, now: Date, scenario: DemoScenario): unkn
       );
     }
     return vector(routers.map(([router, total, failed]) => ({ metric: { router }, value: errors ? failed : total })));
+  }
+  // A week of use per pod, for the rightsizing: an API that reserves far more than it needs, and two
+  // workloads close to their memory limit.
+  if (query.includes('max_over_time(container_memory_working_set_bytes')) {
+    return vector([
+      { metric: { namespace: 'default', pod: 'shop-api-chart-7f9c8d6b5-a1b2c' }, value: 180 * 2 ** 20 },
+      { metric: { namespace: 'default', pod: 'shop-api-chart-6d4b8c7a9-z9y8x' }, value: 171 * 2 ** 20 },
+      { metric: { namespace: 'default', pod: 'social-importer-7d9f8b6c5-q2w3e' }, value: 241 * 2 ** 20 },
+      {
+        metric: { namespace: 'monitoring', pod: 'prometheus-monitoring-chart-kube-prom-prometheus-0' },
+        value: 1.9 * 2 ** 30,
+      },
+      { metric: { namespace: 'kubernanny', pod: 'kubernanny-5c6d7e8f9-r4t5z' }, value: 121 * 2 ** 20 },
+    ]);
+  }
+  if (query.includes('quantile_over_time(0.95, rate(container_cpu_usage_seconds_total')) {
+    return vector([
+      { metric: { namespace: 'default', pod: 'shop-api-chart-7f9c8d6b5-a1b2c' }, value: 0.031 },
+      { metric: { namespace: 'default', pod: 'social-importer-7d9f8b6c5-q2w3e' }, value: 0.012 },
+      { metric: { namespace: 'monitoring', pod: 'prometheus-monitoring-chart-kube-prom-prometheus-0' }, value: 0.16 },
+      { metric: { namespace: 'kubernanny', pod: 'kubernanny-5c6d7e8f9-r4t5z' }, value: 0.008 },
+    ]);
   }
   if (query.includes('traefik_router_request_duration_seconds_bucket')) {
     return vector([

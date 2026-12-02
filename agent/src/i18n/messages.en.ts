@@ -845,6 +845,46 @@ export const en = {
     'For a recognised component without a deep check of its own: whether its workloads are ready and whether pods crash, from the Kubernetes API.',
   'error.logsContextOff': 'Logs around problems are switched off (Helm logs.context or the Logs action).',
   'error.logsBrowseOff': 'Browsing logs is switched off (Helm logs.browse or the Logs action).',
+  'upgrade.release.title': (p) => `Kubernetes ${p.next} is released`,
+  'upgrade.release.ok': (p) => `Supported until ${p.eol}.`,
+  'upgrade.release.unknown':
+    'The built-in table does not know this version yet. Whether it is out is on kubernetes.io/releases.',
+  'upgrade.apis.title': 'No removed APIs in use',
+  'upgrade.apis.ok': 'Prometheus reports no requests to APIs this version removes (not checkable without Prometheus).',
+  'upgrade.skew.title': 'Every node on the same version',
+  'upgrade.skew.ok': 'No node is behind.',
+  'upgrade.skew.behind': (p) =>
+    `${p.n} ${p.n === 1 ? 'node still runs' : 'nodes still run'} an older version. Align them first: Kubernetes goes one minor at a time.`,
+  'upgrade.pdb.title': 'No disruption budget blocks the drain',
+  'upgrade.pdb.ok': 'Every node can be drained.',
+  'upgrade.pdb.blocking': (p) =>
+    `${p.n} ${p.n === 1 ? 'budget allows' : 'budgets allow'} no disruption: the drain waits until it gives up.`,
+  'upgrade.local.title': 'No data on one node only',
+  'upgrade.local.ok': 'No volume on node-local storage without a replica.',
+  'upgrade.local.found': (p) =>
+    `${p.n} ${p.n === 1 ? 'volume lives' : 'volumes live'} on one node only: while it restarts, they are gone.`,
+  'upgrade.single.title': 'Workloads survive a drain',
+  'upgrade.single.ok': 'Everything runs on more than one node.',
+  'upgrade.single.found': (p) =>
+    `${p.n} ${p.n === 1 ? 'workload has' : 'workloads have'} every pod on one node: short outages while it drains.`,
+  'upgrade.capacity.title': 'Room to move',
+  'upgrade.capacity.ok': "Each node's pods fit on the others.",
+  'upgrade.capacity.tight': "The other nodes lack the memory for one node's requested pods.",
+  'upgrade.etcd.title': 'etcd healthy, with a fresh snapshot',
+  'upgrade.etcd.ok': 'Every member ready, the last snapshot recent.',
+  'upgrade.backups.title': 'Backups current',
+  'upgrade.backups.ok': 'No backup overdue.',
+  'upgrade.backups.old': (p) => `${p.n} ${p.n === 1 ? 'backup is' : 'backups are'} overdue or failed.`,
+  'upgrade.calm.title': 'The cluster is healthy right now',
+  'upgrade.calm.ok': 'No critical problem open.',
+  'upgrade.calm.broken': (p) =>
+    `${p.n} critical ${p.n === 1 ? 'problem is' : 'problems are'} open. Fix first, then upgrade.`,
+  'rightsizing.memNone': 'No memory requested: the scheduler does not know how much the pod needs.',
+  'rightsizing.memHigh': (p) =>
+    `Never used more than ${p.pct} % of the request in 7 days: the rest is missing for other pods.`,
+  'rightsizing.memLimit': (p) => `Peak at ${p.pct} % of the limit: the next spike can end in an OOMKill.`,
+  'rightsizing.cpuNone': 'No CPU requested: under load the pod gets what is left.',
+  'rightsizing.cpuHigh': (p) => `Below ${p.p95} 95 % of the time: the request is more than three times that.`,
   'module.nodeClocks.name': 'Node clocks',
   'module.nodeClocks.description':
     "Checks how far each node's clock is off its time source (node-exporter via Prometheus).",

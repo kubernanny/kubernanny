@@ -72,6 +72,17 @@ export const SILENCE_CHOICES: readonly { hours: number; label: TranslationKey }[
                   }
                 </div>
               }
+              @if (item.change; as ch) {
+                <div class="change">
+                  <ion-icon name="git-pull-request-outline" aria-hidden="true" />
+                  <span>{{ ch.text }}</span>
+                  @if (ch.canRollback) {
+                    <button type="button" class="quiet" (click)="rollback.emit()">
+                      {{ t('issues.rollback') }}
+                    </button>
+                  }
+                </div>
+              }
               <p class="cause">{{ item.issue.cause }}</p>
               @if (item.facts.length > 0) {
                 <dl class="facts">
@@ -286,6 +297,33 @@ export const SILENCE_CHOICES: readonly { hours: number; label: TranslationKey }[
       color: inherit;
       font-size: 0.85rem;
       margin: 0;
+    }
+    .change {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem 0.5rem;
+      margin: 0.45rem 0 0;
+      padding: 0.45rem 0.65rem;
+      border-radius: var(--radius-m);
+      background: var(--warn-soft);
+      color: var(--ink);
+      font-size: 0.8125rem;
+      line-height: 1.4;
+    }
+    .change ion-icon {
+      color: var(--warn);
+      font-size: 1rem;
+      margin: 0;
+    }
+    .change span {
+      flex: 1 1 12rem;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .change button {
+      padding: 0.3rem 0.7rem;
+      font-size: 0.8125rem;
     }
     .facts {
       display: grid;
@@ -518,6 +556,8 @@ export class IssueList {
   readonly cluster = input.required<ClusterConfig>();
   /** After an action ran, so the page can reload the status. */
   readonly changed = output<void>();
+  /** "Roll back…" on a change before an issue: the page opens the Argo CD sheet with its rollbacks. */
+  readonly rollback = output<void>();
 
   private readonly client = inject(AgentClient);
   private readonly alerts = inject(AlertController);

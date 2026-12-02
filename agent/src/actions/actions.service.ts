@@ -69,6 +69,18 @@ const VELERO_REFUSED = ['hooks', 'resourcePolicy', 'orderedResources'] as const;
 
 const enc = encodeURIComponent;
 
+/** Actions remembered for incident reports; a restart forgets them (the audit log keeps them). */
+const RECENT_ACTIONS = 500;
+
+export interface RecentAction {
+  at: string;
+  issueId: string;
+  type: string;
+  /** The device's name. */
+  by: string;
+  done: Text;
+}
+
 /** "prune (2), Server-Side Apply, Replace": Argo CD's own names, in the audit log and the confirmation toast. */
 function describeOptions(o: SyncOptions): string {
   return [
@@ -294,7 +306,22 @@ export class ActionsService {
         throw new BadRequestError({ code: 'USE_LOGS_ROUTE', message: t('error.useLogsRoute') });
     }
     void this.status.refresh();
+    this.remember({ at: new Date().toISOString(), issueId, type, by: who?.name ?? 'unknown', done });
     return { done };
+  }
+
+  /** The actions of the last days (in memory, at most RECENT_ACTIONS), for incident reports. */
+  recent(): readonly RecentAction[] {
+    return this.recentActions;
+  }
+
+  private readonly recentActions: RecentAction[] = [];
+
+  private remember(a: RecentAction): void {
+    this.recentActions.push(a);
+    if (this.recentActions.length > RECENT_ACTIONS) {
+      this.recentActions.splice(0, this.recentActions.length - RECENT_ACTIONS);
+    }
   }
 
   /**

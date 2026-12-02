@@ -938,6 +938,50 @@ export const de = {
     'Für eine erkannte Komponente ohne eigene Tiefenprüfung: ob ihre Workloads bereit sind und ob Pods abstürzen, aus der Kubernetes-API.',
   'error.logsContextOff': 'Logs am Problem sind ausgeschaltet (Helm logs.context oder die Aktion Logs).',
   'error.logsBrowseOff': 'Logs durchsuchen ist ausgeschaltet (Helm logs.browse oder die Aktion Logs).',
+  'upgrade.release.title': (p: { next: string }) => `Kubernetes ${p.next} ist veröffentlicht`,
+  'upgrade.release.ok': (p: { eol: string }) => `Unterstützt bis ${p.eol}.`,
+  'upgrade.release.unknown':
+    'Die eingebaute Tabelle kennt diese Version noch nicht. Ob sie veröffentlicht ist, steht auf kubernetes.io/releases.',
+  'upgrade.apis.title': 'Keine entfernten APIs in Gebrauch',
+  'upgrade.apis.ok':
+    'Prometheus meldet keine Abfragen an APIs, die mit dieser Version wegfallen (ohne Prometheus nicht prüfbar).',
+  'upgrade.skew.title': 'Alle Nodes auf derselben Version',
+  'upgrade.skew.ok': 'Kein Node hängt hinterher.',
+  'upgrade.skew.behind': (p: { n: number }) =>
+    `${p.n} ${p.n === 1 ? 'Node läuft' : 'Nodes laufen'} noch auf einer älteren Version. Erst angleichen, Kubernetes geht nur eine Minor-Version auf einmal.`,
+  'upgrade.pdb.title': 'Kein Disruption Budget blockiert den Drain',
+  'upgrade.pdb.ok': 'Jeder Node lässt sich leeren.',
+  'upgrade.pdb.blocking': (p: { n: number }) =>
+    `${p.n} ${p.n === 1 ? 'Budget erlaubt' : 'Budgets erlauben'} keine Unterbrechung: Der Drain wartet, bis er aufgibt.`,
+  'upgrade.local.title': 'Keine Daten nur auf einem Node',
+  'upgrade.local.ok': 'Keine Volumes auf node-lokalem Speicher ohne Replik.',
+  'upgrade.local.found': (p: { n: number }) =>
+    `${p.n} ${p.n === 1 ? 'Volume liegt' : 'Volumes liegen'} nur auf einem Node: Solange der neu startet, sind sie weg.`,
+  'upgrade.single.title': 'Workloads überstehen einen Drain',
+  'upgrade.single.ok': 'Alles läuft auf mehr als einem Node.',
+  'upgrade.single.found': (p: { n: number }) =>
+    `${p.n} ${p.n === 1 ? 'Workload hat' : 'Workloads haben'} alle Pods auf einem Node: kurze Ausfälle, während er geleert wird.`,
+  'upgrade.capacity.title': 'Platz zum Umziehen',
+  'upgrade.capacity.ok': 'Die Pods jedes Nodes passen auf die übrigen.',
+  'upgrade.capacity.tight': 'Die übrigen Nodes haben nicht genug Speicher für die reservierten Pods eines Nodes.',
+  'upgrade.etcd.title': 'etcd gesund, mit frischem Snapshot',
+  'upgrade.etcd.ok': 'Alle Mitglieder bereit, der letzte Snapshot ist aktuell.',
+  'upgrade.backups.title': 'Backups aktuell',
+  'upgrade.backups.ok': 'Keine Backups überfällig.',
+  'upgrade.backups.old': (p: { n: number }) =>
+    `${p.n} ${p.n === 1 ? 'Backup ist' : 'Backups sind'} überfällig oder fehlgeschlagen.`,
+  'upgrade.calm.title': 'Der Cluster ist gerade gesund',
+  'upgrade.calm.ok': 'Keine kritischen Probleme offen.',
+  'upgrade.calm.broken': (p: { n: number }) =>
+    `${p.n} ${p.n === 1 ? 'kritisches Problem ist' : 'kritische Probleme sind'} offen. Erst beheben, dann upgraden.`,
+  'rightsizing.memNone': 'Kein Speicher reserviert: Der Scheduler weiß nicht, wie viel der Pod braucht.',
+  'rightsizing.memHigh': (p: { pct: number }) =>
+    `In 7 Tagen nie mehr als ${p.pct} % der Reservierung genutzt: Der Rest fehlt anderen Pods.`,
+  'rightsizing.memLimit': (p: { pct: number }) =>
+    `Spitze bei ${p.pct} % des Limits: Die nächste Spitze kann einen OOMKill auslösen.`,
+  'rightsizing.cpuNone': 'Keine CPU reserviert: Unter Last bekommt der Pod, was übrig bleibt.',
+  'rightsizing.cpuHigh': (p: { p95: string }) =>
+    `95 % der Zeit unter ${p.p95}: Die Reservierung ist mehr als dreimal so hoch.`,
   'module.nodeClocks.name': 'Uhren der Nodes',
   'module.nodeClocks.description':
     'Prüft, wie weit die Uhr jedes Nodes von der Zeitquelle abweicht (node-exporter über Prometheus).',

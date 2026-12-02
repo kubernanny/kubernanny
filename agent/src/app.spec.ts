@@ -143,6 +143,36 @@ describe('agent against the demo cluster', () => {
     );
   });
 
+  it('simulates the loss of each node and checks readiness for the next minor', async () => {
+    const { body: res } = await phone.get('/resilience', 200);
+    expect(res.nodes.length).toBeGreaterThan(0);
+    for (const n of res.nodes) {
+      expect(['ok', 'warning', 'critical']).toContain(n.verdict);
+      expect(n.capacity.memMove).toBeGreaterThanOrEqual(0);
+    }
+    const { body: up } = await phone.get('/upgrade-check', 200);
+    expect(up.next).toMatch(/^1\.\d+$/);
+    expect(up.items.map((i: { id: string }) => i.id)).toEqual([
+      'release',
+      'apis',
+      'skew',
+      'pdb',
+      'local',
+      'single',
+      'capacity',
+      'etcd',
+      'backups',
+      'calm',
+    ]);
+    // The broken demo has critical problems open: not the moment to upgrade.
+    expect(up.verdict).toBe('critical');
+    const { body: rs } = await phone.get('/rightsizing', 200);
+    expect(rs.available).toBe(true);
+    const api = rs.rows.find((r: { name: string }) => r.name === 'shop-api-chart');
+    expect(api.suggestions.map((s: { what: string }) => s.what)).toEqual(['memRequest', 'cpuRequest']);
+    expect(api.helm).toContain('memory: 224Mi');
+  });
+
   it('lets a paired device create a code (and a link with the agent key) for the next one', async () => {
     const { body } = await phone.post('/pair/code', undefined, 200);
     expect(body.app).toContain(`key=${app.get(IdentityService).publicKey}`);
