@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { appsWhere } from './stores';
+
 interface Question {
   q: string;
   a: string;
@@ -14,7 +16,7 @@ interface Question {
 export const QUESTIONS: Question[] = [
   {
     q: 'Do I need the phone app?',
-    a: 'No. The agent serves the same app as a web page, so a browser on your LAN, over your VPN or behind your ingress shows everything; only native push and the home-screen widgets need the phone app. The iPhone and Android apps are on their way to the App Store and Google Play.',
+    a: `No. The agent serves the same app as a web page, so a browser on your LAN, over your VPN or behind your ingress shows everything; only native push and the home-screen widgets need the phone app. ${appsWhere()}`,
   },
   {
     q: 'Do I need Prometheus?',
