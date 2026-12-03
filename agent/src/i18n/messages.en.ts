@@ -303,6 +303,8 @@ export const en = {
   'longhorn.backup.none.title': (p) => `Volume ${p.volume} has no successful backup`,
   'longhorn.backup.old.cause':
     'The RecurringJob for backups seems to have stopped, or the volume is no longer assigned to it.',
+  'longhorn.backup.cronjob.cause':
+    "Only a CronJob uses the volume, so it is attached only while a job runs. Longhorn's RecurringJobs skip detached volumes: the nightly backup works only when a job happens to run. Fix: set Longhorn's allow-recurring-job-while-volume-detached to true, and Longhorn attaches the volume for the backup itself.",
   'longhorn.backup.detached.cause':
     "The volume is not attached. Longhorn's RecurringJobs skip detached volumes (setting allow-recurring-job-while-volume-detached), and nothing writes to it either.",
   'longhorn.stat.orphaned': 'Backups of deleted volumes',

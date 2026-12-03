@@ -1,4 +1,5 @@
 import { raw, rawOr, t } from '../i18n/text';
+import type { CronJob } from '../inventory/inventory';
 import { ageText, Condition, condition, Issue, IssueAction, ObjectMeta } from './types';
 
 // ---------- PodDisruptionBudgets ----------
@@ -269,6 +270,19 @@ export interface LonghornBackupVolume {
   status?: { state?: string; kubernetesStatus?: { namespace?: string; pvcName?: string } };
 }
 
+/** `namespace/pvc` of every claim a CronJob's pod template mounts. */
+export function cronJobClaims(cronjobs: CronJob[]): Set<string> {
+  const out = new Set<string>();
+  for (const c of cronjobs) {
+    for (const v of c.spec?.jobTemplate?.spec?.template?.spec?.volumes ?? []) {
+      if (v.persistentVolumeClaim?.claimName) {
+        out.add(`${c.metadata.namespace ?? 'default'}/${v.persistentVolumeClaim.claimName}`);
+      }
+    }
+  }
+  return out;
+}
+
 /** `namespace/pvc` for a volume a PVC uses, else the Longhorn volume name (pvc-<uuid>). */
 function longhornVolumeLabel(v: LonghornBackupVolume): string {
   const k8s = v.status?.kubernetesStatus;
@@ -316,6 +330,8 @@ export function evaluateLonghornBackups(
   volumes: LonghornBackupVolume[],
   now: Date,
   maxAgeHours: number,
+  /** `namespace/pvc` of claims a CronJob mounts (cronJobClaims): attached only while a job runs. */
+  cronClaims: ReadonlySet<string> = new Set(),
 ): Issue[] {
   const issues: Issue[] = [];
   for (const target of targets) {
@@ -344,7 +360,12 @@ export function evaluateLonghornBackups(
     // Longhorn's recurring jobs skip a detached volume (unless the setting
     // allow-recurring-job-while-volume-detached is on), so its backups age by
     // design: nothing writes to it either. Worth knowing, not a fault.
-    const detached = volume.status?.state === 'detached';
+    // A volume only a CronJob mounts is attached for minutes at a time: judged by the
+    // moment of the check it would turn from a warning into a hint and back every run,
+    // and a skipped nightly backup is a real gap there (its data does change).
+    const k8s = volume.status?.kubernetesStatus;
+    const byCronJob = !!k8s?.pvcName && cronClaims.has(`${k8s.namespace ?? 'default'}/${k8s.pvcName}`);
+    const detached = volume.status?.state === 'detached' && !byCronJob;
     // A snapshot (and so a backup) needs the volume attached.
     const backupNow: IssueAction[] =
       volume.status?.state === 'attached'
@@ -376,7 +397,11 @@ export function evaluateLonghornBackups(
         title: lastOk
           ? t('longhorn.backup.old.title', { volume: label, age: ageText(age) })
           : t('longhorn.backup.none.title', { volume: label }),
-        cause: detached ? t('longhorn.backup.detached.cause') : t('longhorn.backup.old.cause'),
+        cause: detached
+          ? t('longhorn.backup.detached.cause')
+          : byCronJob
+            ? t('longhorn.backup.cronjob.cause')
+            : t('longhorn.backup.old.cause'),
         actions: backupNow,
       });
     }

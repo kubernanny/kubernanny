@@ -1,5 +1,6 @@
 import { evaluateLonghorn, LonghornVolume } from '../../checks/longhorn.check';
 import {
+  cronJobClaims,
   evaluateLonghornBackups,
   groupLonghornBackups,
   LonghornBackup,
@@ -41,7 +42,14 @@ export class LonghornIntegration extends Integration {
     ctx.data.longhornBackupTargets = targets ?? [];
     const issues = [
       ...evaluateLonghorn(volumes ?? []),
-      ...evaluateLonghornBackups(targets ?? [], backups ?? [], volumes ?? [], ctx.now, ctx.config.backupMaxAgeHours),
+      ...evaluateLonghornBackups(
+        targets ?? [],
+        backups ?? [],
+        volumes ?? [],
+        ctx.now,
+        ctx.config.backupMaxAgeHours,
+        cronJobClaims(ctx.inv.cronjobs),
+      ),
     ];
     let available = 0;
     let maximum = 0;
