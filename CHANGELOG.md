@@ -2,6 +2,33 @@
 
 Agent, chart and relay. The apps in the App Store and on Google Play have their own release notes (`fastlane/release-notes/`).
 
+## [0.6.0](https://github.com/kubernanny/kubernanny/compare/v0.5.0...v0.6.0) (2026-12-03)
+
+
+### Added
+
+* **agent:** backup check as a module, with docs on the website ([38340e7](https://github.com/kubernanny/kubernanny/commit/38340e71c6e634ab2f15ae62dcd4dc7f242c3235))
+* **agent:** backup check in two stages, configurable per target ([8ead765](https://github.com/kubernanny/kubernanny/commit/8ead76564493ccbf58b3df62d5dcf5fba67e4d21))
+* **agent:** explain every issue, back the 5xx share with evidence, and logs for the app ([045402e](https://github.com/kubernanny/kubernanny/commit/045402e797bcee2888c23480b50a488336b644a3))
+* **agent:** explain the backup check like every other module ([8b5a8eb](https://github.com/kubernanny/kubernanny/commit/8b5a8ebe6f10e3395daa39d169aabb6cb4391a17))
+* **agent:** restore check prototype for CloudNativePG, off by default ([63db7ac](https://github.com/kubernanny/kubernanny/commit/63db7ac46351e52bbc9ba351d8d6d999a0d75139))
+* **agent:** what changed before an issue, node loss what-if, upgrade check, rightsizing, incident reports ([3685d9a](https://github.com/kubernanny/kubernanny/commit/3685d9afdd9255084e7422d2a12684d0455ac95f))
+* **app:** "i" on every issue, its evidence, logs around a problem and of any workload ([7a2bf91](https://github.com/kubernanny/kubernanny/commit/7a2bf91c0c6fe142a20f03b68289880c949150e0))
+* **app:** live notification built and checked on Android and iOS ([2ac4d11](https://github.com/kubernanny/kubernanny/commit/2ac4d11bca735f589a6bfc6429febe6d1cce2988))
+* **app:** sync a waiting Argo CD app from its workload ([ba3bc04](https://github.com/kubernanny/kubernanny/commit/ba3bc0448bcf641ebcccfed1fac220eb1bbf58d2))
+* insights in the app, upgrade check with component support, docs ([31d9295](https://github.com/kubernanny/kubernanny/commit/31d9295b887d4ce1fcab23556fc6943856c4a131))
+* live notification of open problems (Android Live Updates, iOS Live Activity prepared) ([8c89725](https://github.com/kubernanny/kubernanny/commit/8c8972549f448323de37440037b1eb862a4214ec))
+* **website:** the App Store button too ([b125bfe](https://github.com/kubernanny/kubernanny/commit/b125bfe414e199879c903ae5f2b9438db22585c9))
+* **website:** the Google Play button goes live ([62da6f3](https://github.com/kubernanny/kubernanny/commit/62da6f3ac7f4290a869524e7fb785970eeba71e8))
+* workloads show their revision, their Argo CD sync state, and a clearer card ([f4b8558](https://github.com/kubernanny/kubernanny/commit/f4b855847bf0cdd96cbf38984bb8434e29cd6de7))
+
+
+### Fixed
+
+* **agent:** a Longhorn volume only a CronJob mounts no longer flaps ([5b690b0](https://github.com/kubernanny/kubernanny/commit/5b690b019c2781d0dfa712570c8bbc1f396f382a))
+* **agent:** the upgrade check counts Longhorn backups only under backups ([4f777cd](https://github.com/kubernanny/kubernanny/commit/4f777cd0b5a46d4c8814c792117a2964ef4176f6))
+* **app:** the live notification applies only a newer state ([3a6daf2](https://github.com/kubernanny/kubernanny/commit/3a6daf2aaef7925f58acb7fac302a8d032ab43be))
+
 ## [0.5.0](https://github.com/kubernanny/kubernanny/compare/v0.4.0...v0.5.0) (2026-11-27)
 
 Install: `helm upgrade --install kubernanny oci://ghcr.io/kubernanny/charts/kubernanny --version 0.5.0 -n kubernanny`, or `kubectl apply -f deploy/install.yaml` from the `v0.5.0` tag. From this release on, a version is cut by release-please from the conventional commits ([RELEASING.md](docs/RELEASING.md)).
