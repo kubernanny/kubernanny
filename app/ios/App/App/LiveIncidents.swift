@@ -35,6 +35,10 @@ enum LiveIncidents {
 
     static func observePlugin() {
         NotificationCenter.default.addObserver(forName: modeChanged, object: nil, queue: .main) { _ in
+            // A new setting re-applies the current state, whose check time is not newer.
+            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("kubernanny.live.applied.") {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
             guard mode == "off" else { return }
             Task {
                 for activity in Activity<LiveIncidentAttributes>.activities {
@@ -54,6 +58,7 @@ enum LiveIncidents {
                         warning: (c["warning"] as? NSNumber)?.intValue ?? 0,
                         since: (c["since"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) },
                         first: c["first"] as? String,
+                        checkedAt: (c["checkedAt"] as? NSNumber)?.doubleValue,
                         foreground: true
                     )
                 }
@@ -61,7 +66,20 @@ enum LiveIncidents {
         }
     }
 
-    static func sync(clusterId: String, clusterName: String, critical: Int, warning: Int, since: Date?, first: String?, foreground: Bool) async {
+    /// Only a state checked strictly later than the one last applied to the cluster's activity (as the widget does,
+    /// WidgetPushStatus): a delayed or replayed status push, fresh by its sealed time, cannot revert or end it.
+    static func isNewer(clusterId: String, checkedAt: Double?) -> Bool {
+        guard let checkedAt else { return false }
+        let key = "kubernanny.live.applied.\(clusterId)"
+        if let last = UserDefaults.standard.object(forKey: key) as? Double, checkedAt <= last {
+            return false
+        }
+        UserDefaults.standard.set(checkedAt, forKey: key)
+        return true
+    }
+
+    static func sync(clusterId: String, clusterName: String, critical: Int, warning: Int, since: Date?, first: String?, checkedAt: Double?, foreground: Bool) async {
+        guard isNewer(clusterId: clusterId, checkedAt: checkedAt) else { return }
         let m = mode
         let counted = m == "off" ? 0 : critical + (m == "all" ? warning : 0)
         let running = Activity<LiveIncidentAttributes>.activities.first { $0.attributes.clusterId == clusterId }
@@ -107,6 +125,7 @@ enum LiveIncidents {
             warning: (status["n"] as? NSNumber)?.intValue ?? 0,
             since: since,
             first: first,
+            checkedAt: (status["a"] as? NSNumber)?.doubleValue,
             foreground: false
         )
     }

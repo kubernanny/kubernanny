@@ -558,6 +558,17 @@ describe('liveClusters', () => {
     ]);
   });
 
+  it('passes the check time, so the phone applies only a newer state', () => {
+    const s = {
+      snapshot: { issues: [], checkedAt: '2026-12-03T04:00:00Z' } as never,
+      error: null,
+      loading: false,
+    };
+    expect(liveClusters([cluster('a')], { a: s })[0]!.checkedAt).toBe(
+      Date.parse('2026-12-03T04:00:00Z'),
+    );
+  });
+
   it('sends a resolved cluster without since, so the activity ends', () => {
     expect(liveClusters([cluster('a')], { a: state([]) })).toEqual([
       { id: 'a', name: 'a', critical: 0, warning: 0 },

@@ -32,6 +32,13 @@ public final class LiveIncidentTest {
         check(LiveIncident.decide("all", true, false, 1, 0, null, sealed).since, sealed);
         check(LiveIncident.decide("all", true, false, 1, 0, sealed + 1, sealed).since, sealed);
 
+        // Only a strictly newer check is applied: a replayed or delayed push changes nothing.
+        check(LiveIncident.newer(null, 5L), true);
+        check(LiveIncident.newer(5L, 6L), true);
+        check(LiveIncident.newer(5L, 5L), false);
+        check(LiveIncident.newer(5L, 4L), false);
+        check(LiveIncident.newer(null, null), false);
+
         check(LiveIncident.chip(2, 1), "🔴 2");
         check(LiveIncident.chip(0, 3), "🟡 3");
         check(LiveIncident.clusterFromTitle("homelab: 2 problems"), "homelab");

@@ -55,7 +55,14 @@ final class LiveNotification {
 
     static void setMode(Context context, String mode) {
         String m = LiveIncident.normalizeMode(mode);
-        prefs(context).edit().putString(MODE, m).apply();
+        // A new setting applies with the next push even if its check is not newer than the last one applied.
+        SharedPreferences.Editor edit = prefs(context).edit().putString(MODE, m);
+        for (String key : prefs(context).getAll().keySet()) {
+            if (key.startsWith("applied:")) {
+                edit.remove(key);
+            }
+        }
+        edit.apply();
         if (LiveIncident.OFF.equals(m)) {
             cancelAll(context);
         }
@@ -66,6 +73,14 @@ final class LiveNotification {
         if (status == null) {
             return;
         }
+        // Only a state newer than the one last applied (LiveIncident.newer): a replay cannot revert or end it.
+        Long checkedAt = status.opt("a") instanceof Number ? status.optLong("a") : null;
+        String appliedKey = "applied:" + clusterId;
+        Long last = prefs(context).contains(appliedKey) ? prefs(context).getLong(appliedKey, 0) : null;
+        if (!LiveIncident.newer(last, checkedAt)) {
+            return;
+        }
+        prefs(context).edit().putLong(appliedKey, checkedAt).apply();
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         boolean showing = isShowing(manager, clusterId);
         Long since = status.opt("f") instanceof Number ? status.optLong("f") : null;

@@ -13,6 +13,8 @@ export interface LiveCluster {
   warning: number;
   /** When the oldest counted problem began (ms), absent when none is open. */
   since?: number;
+  /** The agent's check (ms): the native side applies only a state newer than the one it shows. */
+  checkedAt?: number;
   /** The worst problem's title. */
   first?: string;
 }
@@ -21,7 +23,8 @@ export interface LiveCluster {
  * The clusters with push on, as the app sees them now: counted like the
  * headline and the push status (silenced issues and hints left out). A
  * cluster without an answer yet is left out, so an old activity is not ended
- * by a missing answer.
+ * by a missing answer. A snapshot without `checkedAt` (before the agent's
+ * first run) is not applied natively.
  */
 export function liveClusters(
   clusters: ClusterConfig[],
@@ -37,12 +40,14 @@ export function liveClusters(
       const warnings = counted.filter((i) => i.severity !== 'critical');
       const starts = counted.map((i) => Date.parse(i.since)).filter(Number.isFinite);
       const first = [...outages, ...warnings][0]?.title;
+      const checked = Date.parse(states[c.id]!.snapshot!.checkedAt ?? '');
       return {
         id: c.id,
         name: c.name,
         critical: outages.length,
         warning: warnings.length,
         ...(starts.length ? { since: Math.min(...starts) } : {}),
+        ...(Number.isFinite(checked) ? { checkedAt: checked } : {}),
         ...(first ? { first } : {}),
       };
     });
