@@ -1,5 +1,10 @@
 ## What and why
 
+## Release notes
+
+<!-- Changes the app? Update fastlane/release-notes/de-DE.txt and en-US.txt (CLAUDE.md, "App release notes grow with each change"). Nothing a user notices? Keep the next line. -->
+Release notes: none
+
 ## How it was tested
 
 - [ ] `npm run lint` (at the root, or in the package)
