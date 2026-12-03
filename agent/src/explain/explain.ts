@@ -32,6 +32,7 @@ export const EXPLANATIONS: Record<string, { key: MessageKey; anchor: string }> =
   longhorn: { key: 'explain.longhorn', anchor: 'longhorn-longhorn' },
   'cert-manager': { key: 'explain.certManager', anchor: 'cert-manager-cert-manager' },
   argocd: { key: 'explain.argocd', anchor: 'argo-cd-argocd' },
+  'backup-check': { key: 'explain.backupCheck', anchor: 'backup-check-backup-check-prototype-off-by-default' },
   cnpg: { key: 'explain.cnpg', anchor: 'cloudnativepg-cnpg' },
   prometheus: { key: 'explain.prometheus', anchor: 'prometheus-prometheus' },
   alertmanager: { key: 'explain.alertmanager', anchor: 'alertmanager-alertmanager' },

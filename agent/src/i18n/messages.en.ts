@@ -815,6 +815,8 @@ export const en = {
     "Reads cert-manager's Certificates: expired is critical, not ready or expiring within 14 days a warning, within 3 days critical. cert-manager renews 30 days early, so a warning means renewal is failing.",
   'explain.argocd':
     'Reads Argo CD\'s Applications: Degraded or Missing and failed syncs are critical; an automated app out of sync is a warning. A manual app with a change waiting is not a problem but "ready to sync".',
+  'explain.backupCheck':
+    'Checks that a CloudNativePG backup can really be restored: often a look into the object store (are backups there, how old), less often a real restore into a sandbox namespace (does the database start, does it hold tables). Everything is deleted afterwards. A prototype, off by default; set per database.',
   'explain.cnpg':
     "Reads CloudNativePG's Clusters: no ready instance is critical, so is failing WAL archiving (the primary fills its disk otherwise); a last backup older than 26 h is a warning, older than 52 h critical.",
   'explain.prometheus': 'Scrape targets Prometheus reports as down (up == 0), per job.',
