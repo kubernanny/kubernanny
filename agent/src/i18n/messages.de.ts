@@ -908,6 +908,8 @@ export const de = {
     'Liest die Certificates von cert-manager: abgelaufen ist kritisch, nicht bereit oder Ablauf in 14 Tagen eine Warnung, in 3 Tagen kritisch. cert-manager erneuert 30 Tage vorher; eine Warnung heißt also, die Erneuerung schlägt fehl.',
   'explain.argocd':
     'Liest die Applications von Argo CD: Degraded oder Missing und fehlgeschlagene Syncs sind kritisch; eine automatische App, die nicht synchron ist, eine Warnung. Eine manuelle App mit wartender Änderung ist kein Problem, sondern "bereit zum Sync".',
+  'explain.backupCheck':
+    'Prüft, ob sich ein CloudNativePG-Backup wirklich zurückspielen lässt: regelmäßig ein Blick in den Objektspeicher (sind Backups da, wie alt), seltener eine echte Wiederherstellung in einen Sandbox-Namespace (startet die Datenbank, hat sie Tabellen). Danach wird alles wieder gelöscht. Prototyp, standardmäßig aus; pro Datenbank einstellbar.',
   'explain.cnpg':
     'Liest die Cluster von CloudNativePG: keine bereite Instanz ist kritisch, WAL-Archivierung gestört ebenfalls (der Primary füllt sonst seine Platte), das letzte Backup älter als 26 h eine Warnung, älter als 52 h kritisch.',
   'explain.prometheus': 'Scrape-Ziele, die Prometheus als down meldet (up == 0), pro Job.',
