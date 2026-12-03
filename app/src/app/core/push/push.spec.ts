@@ -16,6 +16,7 @@ import { AgentPushView, ClusterConfig } from '../agent.model';
 import { AgentClient } from '../agent-client.service';
 import { ClusterStore } from '../cluster-store.service';
 import { WidgetBridge } from '../widget/widget-bridge';
+import { liveClusters } from './live-sync.service';
 import {
   deadmanFresh,
   MAX_PUSH_AGE_MS,
@@ -174,6 +175,10 @@ class FakeNative {
   }
   async removeKey(kid: string) {
     this.keys.delete(kid);
+  }
+  live: 'off' | 'outages' | 'all' | null = null;
+  async liveMode() {
+    return this.live;
   }
 }
 
@@ -351,6 +356,17 @@ describe('PushRegistration', () => {
     expect(client.registered.at(-1)!.widget).toBe(true);
   });
 
+  it('asks for status pushes for every cluster while the live notification is on, widget or not', async () => {
+    await registration.enable(config());
+    expect(client.registered.at(-1)!.widget).toBe(false);
+    native.live = 'outages';
+    await registration.refreshRegistrations();
+    expect(client.registered.at(-1)!.widget).toBe(true);
+    native.live = 'off';
+    await registration.refreshRegistrations();
+    expect(client.registered.at(-1)!.widget).toBe(false);
+  });
+
   it("turns the dead man's switch on with push, changes its grace and switches it off, registering again each time", async () => {
     await registration.enable(config());
     const cluster = await registration.setDeadman(store.clusters()[0]!, 60);
@@ -501,5 +517,50 @@ describe('deadmanFresh (mirrored by PushFreshness.deadmanFresh and PushKeys.isDe
       false,
     );
     expect(deadmanFresh(message, s + 90 * MIN, null, s + 80 * MIN)).toBe(false);
+  });
+});
+
+describe('liveClusters', () => {
+  const cluster = (id: string, extra: Partial<ClusterConfig> = {}) =>
+    ({ id, name: id, push: { kid: 'k' }, ...extra }) as unknown as ClusterConfig;
+  const issue = (severity: string, since: string, extra = {}) => ({
+    severity,
+    since,
+    title: `${severity} ${since}`,
+    ...extra,
+  });
+  const state = (issues: unknown[]) => ({
+    snapshot: { issues } as never,
+    error: null,
+    loading: false,
+  });
+
+  it('counts like the headline and starts the clock at the oldest counted problem', () => {
+    const out = liveClusters([cluster('a'), cluster('b', { push: undefined }), cluster('c')], {
+      a: state([
+        issue('warning', '2026-12-03T01:00:00Z'),
+        issue('critical', '2026-12-03T02:00:00Z'),
+        issue('info', '2026-12-02T00:00:00Z'),
+        issue('critical', '2026-12-02T00:00:00Z', { silencedUntil: '2026-12-04T00:00:00Z' }),
+      ]),
+      b: state([issue('critical', '2026-12-03T02:00:00Z')]),
+    });
+    // b has no push, c no answer yet: neither is sent.
+    expect(out).toEqual([
+      {
+        id: 'a',
+        name: 'a',
+        critical: 1,
+        warning: 1,
+        since: Date.parse('2026-12-03T01:00:00Z'),
+        first: 'critical 2026-12-03T02:00:00Z',
+      },
+    ]);
+  });
+
+  it('sends a resolved cluster without since, so the activity ends', () => {
+    expect(liveClusters([cluster('a')], { a: state([]) })).toEqual([
+      { id: 'a', name: 'a', critical: 0, warning: 0 },
+    ]);
   });
 });

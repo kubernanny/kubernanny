@@ -2,12 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CAPACITOR_DEBUG</key>
+	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Kubernanny</string>
+	<string>Kubernanny</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -27,65 +27,48 @@
 			<string>app.kubernanny.pairing</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<!-- Pairing links from the agent's QR code: kubernanny://pair?url=…&code=…&key=…
-				     (handled by pairingRoute in src/app/app.ts). -->
 				<string>kubernanny</string>
 			</array>
 		</dict>
 	</array>
-	<!--
-	  App Transport Security: agents are often reached as plain http:// in a LAN or
-	  VPN (port-forward, NodePort, a home network without certificates). Every call
-	  goes through the WebView and is end-to-end encrypted and authenticated with
-	  Noise against the agent key pinned at pairing (docs/PROTOCOL.md), so the
-	  transport carries only ciphertext. NSAllowsArbitraryLoadsInWebContent lifts ATS
-	  for the WebView only; the app does no native networking to agents.
-	  Not NSAllowsLocalNetworking: it covers only .local and unqualified names, not
-	  the VPN host names (e.g. Tailscale) or LAN DNS names agents are reached under.
-	  Not NSAllowsArbitraryLoads: iOS ignores it when an InWebContent key is present,
-	  and the WebView exception is the narrower one. Review text: docs/RELEASING.md.
-	  Native push (Firebase Messaging, only in builds with GoogleService-Info.plist)
-	  talks to Google over HTTPS and needs no exception.
-	-->
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
-	<!-- Asked by iOS before the first call to an agent in the local network. -->
 	<key>NSCameraUsageDescription</key>
 	<string>Kubernanny nutzt die Kamera nur, um den QR-Code aus den Logs deines Agents zu scannen. Die Bilder bleiben auf dem Gerät.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Kubernanny fragt den Kubernanny-Agent in deinem Cluster nach dem Zustand, auch im lokalen Netzwerk. Alles ist Ende-zu-Ende verschlüsselt.</string>
-	<key>CFBundleVersion</key>
-	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>LSRequiresIPhoneOS</key>
+	<key>NSSupportsLiveActivities</key>
 	<true/>
-	<!-- Remote notifications: the hourly silent status push for the home-screen widget
-	     (AppDelegate, docs/NOTIFICATIONS.md). Nothing else runs in the background. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
 	</array>
-	<key>UIApplicationSceneManifest</key>
-	<dict>
-		<key>UIApplicationSupportsMultipleScenes</key>
-    <false/>
-    <key>UISceneConfigurations</key>
-    <dict>
-      <key>UIWindowSceneSessionRoleApplication</key>
-      <array>
-        <dict>
-            <key>UISceneConfigurationName</key>
-            <string>Default Configuration</string>
-            <key>UISceneDelegateClassName</key>
-            <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-            <key>UISceneStoryboardFile</key>
-            <string>Main</string>
-        </dict>
-      </array>
-    </dict>
-	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

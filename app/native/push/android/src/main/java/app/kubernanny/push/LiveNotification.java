@@ -31,9 +31,9 @@ import org.json.JSONObject;
  * notification with a title, no custom view, not colorized, and a channel
  * above IMPORTANCE_MIN.
  *
- * NOT YET BUILT OR RUN ON A DEVICE: the decision logic is tested on the JVM
- * (LiveIncidentTest); this drawing code still needs a build with the Android
- * SDK and a look on Android 16 and a OnePlus.
+ * The decision logic is tested on the JVM (LiveIncidentTest). Drawn and
+ * checked on the Android 16 emulator (API 36.0, which shows it as an ongoing
+ * notification; promotion needs 36.1); not yet checked on a OnePlus.
  */
 final class LiveNotification {
     static final String CHANNEL = "kubernanny-live";
@@ -79,8 +79,12 @@ final class LiveNotification {
 
     private static void show(Context context, NotificationManager manager, String clusterId, String cluster, LiveIncident.Decision d, String first) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null) {
-            // LOW: no sound on every update; the alert push before it already made one. Not MIN: Live Updates need more.
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL, context.getString(R.string.kn_live_channel), NotificationManager.IMPORTANCE_LOW));
+            // DEFAULT, not LOW: LOW files it under "Silent" at the bottom of the shade, the wrong place for an open outage.
+            // No sound on the channel; setSilent below keeps updates quiet too (the alert push before it made the sound).
+            NotificationChannel channel = new NotificationChannel(CHANNEL, context.getString(R.string.kn_live_channel), NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            manager.createNotificationChannel(channel);
         }
         String counts = d.critical > 0 && d.warning > 0
             ? context.getResources().getQuantityString(R.plurals.kn_live_outages, d.critical, d.critical) + ", "

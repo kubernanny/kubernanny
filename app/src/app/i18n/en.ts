@@ -613,7 +613,7 @@ export const en: Dictionary = {
     liveOutages: 'For outages',
     liveAll: 'For all problems',
     liveHint:
-      'While a problem is open, one notification stays: how many are open and since when, with a running clock. On Android 16 also as a chip in the status bar and on the lock screen (Live Updates, "Live Alerts" on OnePlus). It goes once everything is resolved. Applies to all clusters on this phone.',
+      'While a problem is open, one notification stays: how many are open and since when, with a running clock. On Android 16 also as a chip in the status bar and on the lock screen (Live Updates, "Live Alerts" on OnePlus); on iPhone as a Live Activity on the Lock Screen and in the Dynamic Island (it starts when you open Kubernanny during a problem). It goes once everything is resolved. Applies to all clusters on this phone.',
     advanced: 'Advanced',
     markerToggle: 'Identification sign before each push',
     markerOff: 'Off. Pushes show without a sign.',

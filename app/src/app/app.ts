@@ -6,6 +6,7 @@ import { IonApp, IonRouterOutlet, Platform } from '@ionic/angular/standalone';
 import { ClusterStore } from './core/cluster-store.service';
 import { registerIcons } from './core/icons';
 import { pairingRoute } from './core/pairing-link';
+import { LiveSync } from './core/push/live-sync.service';
 import { PushNative } from './core/push/push-native';
 import { PushRegistration } from './core/push/push-registration.service';
 import { clusterIdForPushKey, knownClusterId } from './core/push/push-tap';
@@ -86,6 +87,8 @@ export class App {
     );
     // Starts keeping the home-screen widgets in step with every new snapshot.
     inject(WidgetSync);
+    // The iPhone's Live Activity of open problems follows what the app shows (core/push/live-sync.service.ts).
+    inject(LiveSync);
     // A new FCM token (restored phone, rotated token) reaches every agent this device gets push from,
     // and so does a widget placed or removed while the app was in the background.
     const push = inject(PushRegistration);

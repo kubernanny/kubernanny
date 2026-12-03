@@ -37,6 +37,11 @@ enum StatusPush {
     /// state into the widget's App Group. True when the widget should redraw.
     /// Anything else (no key, not from the pinned agent, an alert, stale) changes nothing.
     static func handle(userInfo: [AnyHashable: Any], now: Double) -> Bool {
+        opened(userInfo: userInfo, now: now)?.changed ?? false
+    }
+
+    /// Like handle, and also hands back the cluster and the state, for the app's Live Activity (LiveIncidents.swift).
+    static func opened(userInfo: [AnyHashable: Any], now: Double) -> (clusterId: String, status: [String: Any], changed: Bool)? {
         guard
             let kid = userInfo["k"] as? String,
             let sealed = (userInfo["m"] as? String).flatMap(PushKeys.base64url),
@@ -45,11 +50,11 @@ enum StatusPush {
             let json = try? JSONSerialization.jsonObject(with: plain) as? [String: Any],
             let status = status(fromOpened: json, now: now)
         else {
-            return false
+            return nil
         }
         if let sealedAt = (json["s"] as? NSNumber)?.doubleValue {
             PushKeys.markHeard(kid, sealedAt: sealedAt)
         }
-        return WidgetPushStatus.apply(clusterId: entry.clusterId, status: status)
+        return (entry.clusterId, status, WidgetPushStatus.apply(clusterId: entry.clusterId, status: status))
     }
 }

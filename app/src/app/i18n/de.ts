@@ -617,7 +617,7 @@ export const de = {
     liveOutages: 'Bei Ausfällen',
     liveAll: 'Bei allen Problemen',
     liveHint:
-      'Solange ein Problem offen ist, bleibt eine Benachrichtigung stehen: wie viele offen sind und seit wann, mit mitlaufender Uhr. Auf Android 16 auch als Chip in der Statusleiste und auf dem Sperrbildschirm (Live-Updates, bei OnePlus „Live-Hinweise“). Sie verschwindet, sobald alles behoben ist. Gilt auf diesem Telefon für alle Cluster.',
+      'Solange ein Problem offen ist, bleibt eine Benachrichtigung stehen: wie viele offen sind und seit wann, mit mitlaufender Uhr. Auf Android 16 auch als Chip in der Statusleiste und auf dem Sperrbildschirm (Live-Updates, bei OnePlus „Live-Hinweise“), auf dem iPhone als Live-Aktivität auf dem Sperrbildschirm und in der Dynamic Island (sie startet, wenn du Kubernanny während eines Problems öffnest). Sie verschwindet, sobald alles behoben ist. Gilt auf diesem Telefon für alle Cluster.',
     advanced: 'Erweitert',
     markerToggle: 'Erkennungszeichen vor jedem Push',
     markerOff: 'Aus. Pushes erscheinen ohne Zeichen.',

@@ -158,9 +158,14 @@ How the widget and the status push work inside: [ARCHITECTURE.md, Widgets](ARCHI
 While a problem is open, one notification can stay on the phone: which cluster, how many outages and warnings, the worst problem, and a clock running since the oldest began. It goes once everything is resolved. Off by default; in the app: cluster settings → Push to this device → **Live notification**: *Off*, *For outages* or *For all problems*. One setting per phone, for all its clusters.
 
 - **Android**: an ongoing notification per cluster. On Android 16 it asks to be promoted to a **Live Update**: a chip in the status bar (`🔴 2`) and a place at the top of the lock screen. OEM skins build on that: OnePlus OxygenOS shows it in its *Live Alerts*, Samsung in the *Now Bar*. Older Android shows an ordinary ongoing notification.
-- **iPhone**: a **Live Activity** on the Lock Screen and in the Dynamic Island. iOS lets an app start one only while it is open, so it appears the next time you open Kubernanny during an incident, and from then on follows the pushes. *(In preparation, not in a released build yet.)*
+- **iPhone** (iOS 16.2 and later): a **Live Activity** on the Lock Screen and in the Dynamic Island. iOS lets an app start one only while it is open, so it appears the next time you open Kubernanny during an incident, and from then on follows the pushes.
 
-How it stays private: it is drawn from the sealed pushes the phone already gets. Every push carries the cluster's state (`w`, [PROTOCOL.md](PROTOCOL.md#push-status)) and, since this feature, `f`, when the oldest counted problem began. Only an alert push that was shown starts the live notification; the hourly status push of the widget keeps it current or ends it; a resolution push ends it. Kubernanny never uses Apple's push-to-start or Live Activity push updates, because those carry their content in clear through Apple's and Google's servers. The price on iOS: between pushes, the counts can be up to an hour old (the clock runs on its own).
+<p><img src="screenshots/105-live-android.png" alt="Android: an ongoing notification, homelab: 2 outages, 1 warning, the worst problem below, a clock running since 23 minutes" width="420"></p>
+<p><img src="screenshots/106-live-ios.png" alt="iPhone: the Dynamic Island with a red sign and 2 outages" width="420"></p>
+
+*The live notification on Android and in the iPhone's Dynamic Island.*
+
+How it stays private: it is drawn from the sealed pushes the phone already gets. Every push carries the cluster's state (`w`, [PROTOCOL.md](PROTOCOL.md#push-status)) and, since this feature, `f`, when the oldest counted problem began. On Android, only an alert push that was shown starts the live notification; on iPhone, the app does when it is opened. The hourly status push keeps it current or ends it (a phone with the live notification on asks for it, widget or not); a resolution push ends it. Kubernanny never uses Apple's push-to-start or Live Activity push updates, because those carry their content in clear through Apple's and Google's servers. The price on iOS: between pushes, the counts can be up to an hour old (the clock runs on its own).
 
 ### When the agent goes silent
 

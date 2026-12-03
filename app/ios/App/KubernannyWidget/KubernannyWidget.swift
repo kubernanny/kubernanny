@@ -85,6 +85,10 @@ struct KubernannyWidgets: WidgetBundle {
         if #available(iOSApplicationExtension 17.0, *) {
             ChosenClusterWidget()
         }
+        // The Live Activity of open problems (LiveIncidentActivity.swift); the app starts it.
+        if #available(iOSApplicationExtension 16.2, *) {
+            LiveIncidentActivity()
+        }
     }
 }
 
