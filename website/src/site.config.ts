@@ -25,10 +25,11 @@ export const SITE = {
   /**
    * Store pages of the native apps. Empty until the app is live there: the
    * hero shows a store button and the FAQ links it only once its URL is set.
-   * The App Store page goes in once Apple has released the app (it is in
-   * review): https://apps.apple.com/us/app/kubernanny/id6839187005
    */
-  stores: { appStore: '', googlePlay: 'https://play.google.com/store/apps/details?id=app.kubernanny' } as StoreUrls,
+  stores: {
+    appStore: 'https://apps.apple.com/us/app/kubernanny/id6839187005',
+    googlePlay: 'https://play.google.com/store/apps/details?id=app.kubernanny',
+  } as StoreUrls,
 } as const;
 
 /** Store page URLs of the native apps; an empty string means "not live yet". */
