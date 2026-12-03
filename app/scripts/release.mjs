@@ -8,8 +8,9 @@
  *
  * Steps:
  *   1. Refuse with uncommitted changes (ALLOW_DIRTY=1 skips the check).
- *   2. Show this version's release notes (fastlane/release-notes/*.txt) and ask
- *      once, with a warning when they are unchanged since the last app release.
+ *   2. Show the app's changes since the last release and this version's release
+ *      notes (fastlane/release-notes/*.txt), and ask once. Notes unchanged since
+ *      the last app release stop it (SAME_NOTES=1 reuses them on purpose).
  *   3. Bump app/package.json (and the lock file, and MARKETING_VERSION in the
  *      Xcode project so local builds show it too), commit, tag `app-vX.Y.Z`,
  *      push when there is an `origin`. `v*` tags are the agent's releases.
@@ -18,7 +19,8 @@
  *      prepared but not submitted (`fastlane ios beta`).
  *
  * `npm run release:production` then sends the tested builds for review.
- * SKIP_ANDROID=1 / SKIP_IOS=1 leave a platform out; RELEASE_YES=1 answers the
+ * SKIP_ANDROID=1 / SKIP_IOS=1 leave a platform out; SAME_NOTES=1 allows the
+ * last release's notes again; RELEASE_YES=1 answers the
  * question with yes; PUSH=0 keeps the commit and tag local.
  */
 import { spawnSync } from 'node:child_process';
@@ -102,8 +104,20 @@ async function bump() {
     console.log(`${bold(locale)}\n${text}\n`);
   }
   const previous = `app-v${current}`;
-  if (output('git', ['tag', '--list', previous]) && run('git', ['diff', '--quiet', previous, '--', 'fastlane/release-notes'])) {
-    console.log(red(`These notes are unchanged since ${previous}.`));
+  if (output('git', ['tag', '--list', previous])) {
+    // What changed in the app since the last release, to write the notes from.
+    const appPaths = ['app/src', 'app/native', 'app/ios', 'app/android', ':!app/public/demo'];
+    const changes = output('git', ['log', '--format=  %s', `${previous}..HEAD`, '--', ...appPaths]);
+    if (changes) {
+      console.log(`${bold(`App changes since ${previous}:`)}\n${changes}\n`);
+    }
+    // Unchanged notes are almost always the last release's text by mistake: stop, unless meant (SAME_NOTES=1).
+    if (run('git', ['diff', '--quiet', previous, '--', 'fastlane/release-notes']) && process.env.SAME_NOTES !== '1') {
+      stop(
+        `These notes are unchanged since ${previous}.`,
+        'Write this release\'s notes in fastlane/release-notes/ and commit them, or SAME_NOTES=1 to reuse them on purpose.',
+      );
+    }
   }
   if (!(await confirm(`${bold(`Release ${current} -> ${version} with these notes?`)} [j/N] `))) {
     stop('Stopped, nothing changed.', 'Edit fastlane/release-notes/ and run the release again.');

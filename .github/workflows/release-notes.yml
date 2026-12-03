@@ -1,0 +1,23 @@
+name: Release notes
+
+# The app's store release notes are written with each change, not on release
+# day (scripts/check-release-notes.sh, docs/RELEASING.md "Release notes").
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # The body goes through env, never into the script text.
+      - env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE: origin/${{ github.event.pull_request.base.ref }}
+        run: scripts/check-release-notes.sh "$BASE"
