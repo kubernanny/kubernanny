@@ -2,6 +2,13 @@
 
 Agent, chart and relay. The apps in the App Store and on Google Play have their own release notes (`fastlane/release-notes/`).
 
+## [0.6.1](https://github.com/kubernanny/kubernanny/compare/v0.6.0...v0.6.1) (2026-12-03)
+
+
+### Fixed
+
+* **agent:** read Longhorn's detached-volume setting before advising it ([572f423](https://github.com/kubernanny/kubernanny/commit/572f423019d1eb5338c1cac81307c91305f42728))
+
 ## [0.6.0](https://github.com/kubernanny/kubernanny/compare/v0.5.0...v0.6.0) (2026-12-03)
 
 
