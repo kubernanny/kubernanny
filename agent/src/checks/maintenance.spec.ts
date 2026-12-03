@@ -5,6 +5,7 @@ import { discover, hostsInMatch } from '../discovery/discovery';
 import { emptyInventory } from '../inventory/inventory';
 import { de } from '../testing/i18n';
 import {
+  cronJobClaims,
   evaluateApiServerCertificate,
   evaluateEtcdSnapshots,
   evaluateHpas,
@@ -263,6 +264,52 @@ describe('Longhorn backups', () => {
         ),
       )[0].severity,
     ).toBe('critical');
+  });
+
+  it('keeps a volume only a CronJob mounts a warning, attached or not, so it does not flap every run', () => {
+    const vid = 'pvc-e4154bcc-4b7e-4783-b02c-4498e682eb3b';
+    const backups = [backup(vid, 27, 'Completed')];
+    const claims = cronJobClaims([
+      {
+        metadata: { name: 'reviews', namespace: 'default' },
+        spec: {
+          jobTemplate: {
+            spec: {
+              template: {
+                spec: {
+                  containers: [],
+                  volumes: [{ name: 'state', persistentVolumeClaim: { claimName: 'reviews-state' } }],
+                },
+              },
+            },
+          },
+        },
+      },
+    ]);
+    expect(claims).toEqual(new Set(['default/reviews-state']));
+    const judged = (state: string) =>
+      de(
+        evaluateLonghornBackups(
+          [],
+          backups,
+          [
+            {
+              ...vol(vid, state, 'reviews-state'),
+              status: { state, kubernetesStatus: { namespace: 'default', pvcName: 'reviews-state' } },
+            },
+          ],
+          NOW,
+          26,
+          claims,
+        ),
+      )[0]!;
+    expect(judged('detached')).toMatchObject({ severity: 'warning' });
+    expect(judged('attached')).toMatchObject({ severity: 'warning' });
+    expect(judged('detached').cause).toContain('allow-recurring-job-while-volume-detached');
+    // Without the CronJob it is a detached volume, a hint as before.
+    expect(
+      de(evaluateLonghornBackups([], backups, [vol(vid, 'detached', 'reviews-state')], NOW, 26))[0]!.severity,
+    ).toBe('info');
   });
 });
 
