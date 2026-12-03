@@ -63,6 +63,17 @@ final class LiveIncident {
         return new Decision(Action.NONE, critical, warning, start);
     }
 
+    /**
+     * Whether a state checked at `checkedAt` may be applied after the one last
+     * applied (`last`, null when none): only a strictly newer check, as the
+     * widget does (WidgetPushStatus.merge). A delayed or replayed push, fresh
+     * by its sealed time but older than what is shown, must not bring back or
+     * end the notification. A state without a check time is not applied.
+     */
+    static boolean newer(Long last, Long checkedAt) {
+        return checkedAt != null && (last == null || checkedAt > last);
+    }
+
     /** The short text of the status bar chip (Android 16 promoted notifications keep it to a few characters). */
     static String chip(int critical, int warning) {
         if (critical > 0) {
