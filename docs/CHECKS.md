@@ -292,6 +292,7 @@ The opt-in ones need `actions.enabled: [<type>, …]` in the Helm values (env `E
 | `longhorn/backup/<volume>` | warning | the newest backup of a volume failed (Longhorn's message as cause). Offers **backup now** for an attached volume. |
 | `longhorn/backup/<volume>` | warning older than `BACKUP_MAX_AGE_HOURS` *(config)*, critical older than twice that | age of the newest completed backup, for attached volumes that have backups (a RecurringJob that stopped). Offers **backup now**. |
 | `longhorn/backup/<volume>` | hint | the same for a **detached** volume: Longhorn's RecurringJobs skip detached volumes unless `allow-recurring-job-while-volume-detached` is on, and nothing writes to them |
+| `longhorn/backup/<volume>` | warning | the same for a volume only a CronJob mounts (attached only while a job runs): a skipped nightly backup is a real gap there. The cause reads `allow-recurring-job-while-volume-detached`: off, it advises turning it on; on, it says the next nightly backup should catch up, else the RecurringJob is at fault |
 
 Only volumes that exist now are judged, titled by their PVC (`namespace/pvc`) where they have one. Longhorn keeps the backups of deleted volumes in the target until someone removes them; they protect nothing and only appear as a stat ("Backups of deleted volumes") and as `orphaned` in the Backups view, never as an issue or a row. Detached volumes report `unknown` robustness; that is normal and ignored. Stats: volumes healthy/attached, total, free disk, scheduled share, nodes.
 

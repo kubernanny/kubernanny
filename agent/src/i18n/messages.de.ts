@@ -349,6 +349,8 @@ export const de = {
     'Der RecurringJob für Backups scheint nicht mehr zu laufen, oder das Volume ist ihm nicht mehr zugeordnet.',
   'longhorn.backup.cronjob.cause':
     'Das Volume nutzt nur ein CronJob, eingehängt ist es nur, solange ein Job läuft. Longhorns RecurringJobs sichern ausgehängte Volumes nicht: Das nächtliche Backup klappt nur, wenn zufällig gerade ein Job läuft. Abhilfe: die Longhorn-Einstellung allow-recurring-job-while-volume-detached auf true, dann hängt Longhorn das Volume für das Backup selbst ein.',
+  'longhorn.backup.cronjob.settingOn.cause':
+    'Das Volume nutzt nur ein CronJob, eingehängt ist es nur, solange ein Job läuft. Die Longhorn-Einstellung allow-recurring-job-while-volume-detached ist an, das nächtliche Backup hängt das Volume also selbst ein. Wurde sie eben erst eingeschaltet, holt das nächste nächtliche Backup es nach. Sonst läuft der RecurringJob für Backups nicht mehr, oder das Volume ist ihm nicht mehr zugeordnet.',
   'longhorn.backup.detached.cause':
     'Das Volume ist nicht eingehängt. Longhorns RecurringJobs sichern ausgehängte Volumes nicht (Einstellung allow-recurring-job-while-volume-detached), und es ändert sich auch nichts darauf.',
   'longhorn.stat.orphaned': 'Backups gelöschter Volumes',

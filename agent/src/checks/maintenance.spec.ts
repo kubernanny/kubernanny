@@ -310,6 +310,26 @@ describe('Longhorn backups', () => {
     expect(
       de(evaluateLonghornBackups([], backups, [vol(vid, 'detached', 'reviews-state')], NOW, 26))[0]!.severity,
     ).toBe('info');
+    // With allow-recurring-job-while-volume-detached already on, it does not advise to turn it on.
+    const withSetting = de(
+      evaluateLonghornBackups(
+        [],
+        backups,
+        [
+          {
+            ...vol(vid, 'detached', 'reviews-state'),
+            status: { state: 'detached', kubernetesStatus: { namespace: 'default', pvcName: 'reviews-state' } },
+          },
+        ],
+        NOW,
+        26,
+        claims,
+        true,
+      ),
+    )[0]!;
+    expect(withSetting.severity).toBe('warning');
+    expect(withSetting.cause).toContain('ist an');
+    expect(withSetting.cause).not.toContain('Abhilfe');
   });
 });
 

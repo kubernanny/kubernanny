@@ -14,6 +14,12 @@ import { bytes, pct } from '../format';
 import { Integration } from '../module';
 import { LonghornNode, ModuleContext, ModuleResult, Stat } from '../types';
 
+/** A Longhorn setting: its value sits at the top level, as a string. */
+interface LonghornSetting {
+  metadata: { name: string };
+  value?: string;
+}
+
 export class LonghornIntegration extends Integration {
   readonly id = 'longhorn';
   override readonly actions = ['longhorn-backup'] as const;
@@ -24,18 +30,25 @@ export class LonghornIntegration extends Integration {
     { group: 'longhorn.io', resource: 'backuptargets', why: 'whether the backup target is reachable' },
     {
       group: 'longhorn.io',
+      resource: 'settings',
+      why: 'whether recurring backups attach a detached volume themselves',
+    },
+    {
+      group: 'longhorn.io',
       resource: 'replicas',
       why: "where each volume's replicas run and which failed, for the sheet",
     },
   ];
   protected async inspect(ctx: ModuleContext): Promise<ModuleResult> {
-    const [volumes, nodes, backups, targets, replicas] = await Promise.all([
+    const [volumes, nodes, backups, targets, replicas, settings] = await Promise.all([
       ctx.kube.list<LonghornVolume>('/apis/longhorn.io/v1beta2/volumes'),
       ctx.kube.list<LonghornNode>('/apis/longhorn.io/v1beta2/nodes').catch(() => null),
       ctx.kube.list<LonghornBackup>('/apis/longhorn.io/v1beta2/backups').catch(() => null),
       ctx.kube.list<LonghornBackupTarget>('/apis/longhorn.io/v1beta2/backuptargets').catch(() => null),
       ctx.kube.list<LonghornReplica>('/apis/longhorn.io/v1beta2/replicas').catch(() => null),
+      ctx.kube.list<LonghornSetting>('/apis/longhorn.io/v1beta2/settings').catch(() => null),
     ]);
+    const detachedSetting = settings?.find((s) => s.metadata.name === 'allow-recurring-job-while-volume-detached');
     ctx.data.longhornVolumes = volumes ?? [];
     ctx.data.longhornNodes = nodes ?? [];
     ctx.data.longhornBackups = backups ?? [];
@@ -49,6 +62,7 @@ export class LonghornIntegration extends Integration {
         ctx.now,
         ctx.config.backupMaxAgeHours,
         cronJobClaims(ctx.inv.cronjobs),
+        detachedSetting ? detachedSetting.value === 'true' : undefined,
       ),
     ];
     let available = 0;

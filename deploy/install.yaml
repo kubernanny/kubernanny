@@ -39,7 +39,7 @@ rules:
     resources: [nodes, pods]
     verbs: [get, list]
   - apiGroups: [longhorn.io]
-    resources: [volumes, nodes, backups, backuptargets, replicas]
+    resources: [volumes, nodes, backups, backuptargets, replicas, settings]
     verbs: [get, list]
   - apiGroups: [cert-manager.io]
     resources: [certificates, clusterissuers]

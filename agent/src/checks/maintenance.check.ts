@@ -332,6 +332,8 @@ export function evaluateLonghornBackups(
   maxAgeHours: number,
   /** `namespace/pvc` of claims a CronJob mounts (cronJobClaims): attached only while a job runs. */
   cronClaims: ReadonlySet<string> = new Set(),
+  /** Longhorn's allow-recurring-job-while-volume-detached; undefined when it could not be read. */
+  detachedRecurringJobs?: boolean,
 ): Issue[] {
   const issues: Issue[] = [];
   for (const target of targets) {
@@ -400,7 +402,9 @@ export function evaluateLonghornBackups(
         cause: detached
           ? t('longhorn.backup.detached.cause')
           : byCronJob
-            ? t('longhorn.backup.cronjob.cause')
+            ? detachedRecurringJobs
+              ? t('longhorn.backup.cronjob.settingOn.cause')
+              : t('longhorn.backup.cronjob.cause')
             : t('longhorn.backup.old.cause'),
         actions: backupNow,
       });
