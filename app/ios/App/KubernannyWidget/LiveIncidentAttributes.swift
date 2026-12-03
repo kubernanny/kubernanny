@@ -9,8 +9,8 @@ import ActivityKit
 /// Must be a member of BOTH the App target (which starts, updates and ends
 /// the activity, LiveIncidents.swift) and the KubernannyWidget target (which
 /// draws it, LiveIncidentActivity.swift): ActivityKit matches the two by this
-/// type. Not in the Xcode project yet: add it to both targets.
-@available(iOS 16.1, *)
+/// type (scripts/add-live-activity.rb adds it to both).
+@available(iOS 16.2, *)
 struct LiveIncidentAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var critical: Int

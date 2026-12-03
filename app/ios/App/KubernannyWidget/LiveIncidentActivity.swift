@@ -4,12 +4,8 @@ import WidgetKit
 import ActivityKit
 
 /// Draws LiveIncidentAttributes: the Lock Screen banner and the Dynamic
-/// Island. Register it in KubernannyWidgets (KubernannyWidget.swift) inside
-/// `if #available(iOSApplicationExtension 16.1, *)`.
-///
-/// NOT YET BUILT: written without Xcode; build and look at it on a device
-/// with a Dynamic Island and on one without.
-@available(iOSApplicationExtension 16.1, *)
+/// Island. Registered in KubernannyWidgets (KubernannyWidget.swift).
+@available(iOSApplicationExtension 16.2, *)
 struct LiveIncidentActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LiveIncidentAttributes.self) { context in
@@ -57,7 +53,7 @@ struct LiveIncidentActivity: Widget {
     }
 }
 
-@available(iOSApplicationExtension 16.1, *)
+@available(iOSApplicationExtension 16.2, *)
 struct LiveIncidentBanner: View {
     let name: String
     let state: LiveIncidentAttributes.ContentState
@@ -78,10 +74,10 @@ struct LiveIncidentBanner: View {
         }
     }
 
-    /// "2 outages, 1 warning", localized through Localizable.strings of the widget (keys below).
+    /// "2 outages, 1 warning", from the widget's Localizable.stringsdict (live.outages, live.warnings).
     static func counts(_ s: LiveIncidentAttributes.ContentState) -> String {
-        let outages = String.localizedStringWithFormat(NSLocalizedString("live.outages %d", comment: ""), s.critical)
-        let warnings = String.localizedStringWithFormat(NSLocalizedString("live.warnings %d", comment: ""), s.warning)
+        let outages = String.localizedStringWithFormat(NSLocalizedString("live.outages", comment: ""), s.critical)
+        let warnings = String.localizedStringWithFormat(NSLocalizedString("live.warnings", comment: ""), s.warning)
         if s.critical > 0 && s.warning > 0 {
             return "\(outages), \(warnings)"
         }

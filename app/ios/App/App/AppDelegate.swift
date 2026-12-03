@@ -8,7 +8,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        true
+        if #available(iOS 16.2, *) {
+            LiveIncidents.observePlugin()
+        }
+        return true
     }
 
     func application(_ application: UIApplication,
@@ -30,10 +33,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        let changed = StatusPush.handle(userInfo: userInfo, now: Date().timeIntervalSince1970 * 1000)
-        if changed {
+        let opened = StatusPush.opened(userInfo: userInfo, now: Date().timeIntervalSince1970 * 1000)
+        if opened?.changed == true {
             WidgetCenter.shared.reloadAllTimelines()
         }
-        completionHandler(changed ? .newData : .noData)
+        guard let opened, #available(iOS 16.2, *) else {
+            completionHandler(opened?.changed == true ? .newData : .noData)
+            return
+        }
+        // The Live Activity of open problems follows the same state: updated, or ended once resolved (never started here).
+        Task {
+            await LiveIncidents.sync(clusterId: opened.clusterId, status: opened.status)
+            completionHandler(opened.changed ? .newData : .noData)
+        }
     }
 }

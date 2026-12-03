@@ -1,6 +1,8 @@
 import { Injectable } from '@angular/core';
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 
+import type { LiveCluster } from './live-sync.service';
+
 export type PushPlatform = 'ios' | 'android';
 
 /** The live notification: none, only while an outage is open, or for every open problem. */
@@ -37,9 +39,11 @@ interface KubernannyPushPlugin {
   setMarker(options: { marker: string }): Promise<void>;
   /** Forgets the marker: pushes are shown without it from then on (the setting is off). */
   removeMarker(): Promise<void>;
-  /** Android: the live notification of open problems on this phone (LiveNotification.java); "off" by default. */
+  /** The live notification of open problems on this phone (Android: LiveNotification.java, iOS: LiveIncidents.swift); "off" by default. */
   getLiveMode(): Promise<{ mode: LiveMode }>;
   setLiveMode(options: { mode: LiveMode }): Promise<{ mode: LiveMode }>;
+  /** iOS: the state the app shows, so the Live Activity can start (only the app in front may start one). */
+  syncLive(options: { clusters: LiveCluster[] }): Promise<void>;
   /** iOS: a tap on a push, with the key id it carried (Android opens kubernanny://cluster?id=… instead). */
   addListener(
     event: 'pushTapped',
@@ -115,7 +119,7 @@ export class PushNative {
     void native.addListener('pushTapped', (tap) => listener(tap?.kid)).catch(() => undefined);
   }
 
-  /** Null where the build has no live notification (iOS for now, the web, older builds). */
+  /** Null where the build has no live notification (the web, iOS before 16.1, older builds). */
   async liveMode(): Promise<LiveMode | null> {
     try {
       const { mode } = await native.getLiveMode();
@@ -123,6 +127,11 @@ export class PushNative {
     } catch {
       return null;
     }
+  }
+
+  /** Never throws: Android, the web and older builds have no syncLive. */
+  async syncLive(clusters: LiveCluster[]): Promise<void> {
+    await native.syncLive({ clusters }).catch(() => undefined);
   }
 
   async setLiveMode(mode: LiveMode): Promise<LiveMode> {

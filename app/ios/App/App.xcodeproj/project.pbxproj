@@ -7,9 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00555A2A08FC53DDCB44475E /* LiveIncidentAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A8FA5ECA252A7356201C1E /* LiveIncidentAttributes.swift */; };
 		0E112BCB8F1A069805A8B418 /* PushKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2315C1B8AB85F8E8A1F0A150 /* PushKeys.swift */; };
 		2981A62BAACE2D86D3DDD29A /* PushKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2315C1B8AB85F8E8A1F0A150 /* PushKeys.swift */; };
 		29D1440EBF17F9F0396FA434 /* PushCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6781E34BC5CB059E92C4B0F /* PushCrypto.swift */; };
+		2A0DED62FEFD490C3CD73968 /* LiveIncidents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4AC27B35CBCF370E6C3FC9B /* LiveIncidents.swift */; };
 		2AE03481AEAB5541097225CD /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F9E5849B543326714090B47 /* WidgetKit.framework */; };
 		2B0801D0510B1EDC971C704A /* KubernannyPushExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6DF8BB14BD4BB4949B992B88 /* KubernannyPushExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -34,6 +36,8 @@
 		AB4B274AAD951CC080D1651D /* KubernannyWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F31882D1BA597DD30FBC800C /* KubernannyWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AFC2AF93CA98DA00208F75CE /* StatusPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB859A1FE6C479A5BD8F3C31 /* StatusPush.swift */; };
 		B388E2F99A0D3838D7DACE12 /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BFA10C54D6461599FFDFB3B /* WidgetData.swift */; };
+		B596D4747F26A0083D7E8A05 /* LiveIncidentAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A8FA5ECA252A7356201C1E /* LiveIncidentAttributes.swift */; };
+		C67FD428C412A170CD0B7728 /* LiveIncidentActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E76DA5917F9464E2591A1789 /* LiveIncidentActivity.swift */; };
 		C834F874D0600AAE2B8A2E8B /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8B267767B10BEDE3F91CF76 /* NotificationService.swift */; };
 		DB598020DCC7D523E30E87FA /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 218D54F7DCA7CDC49932D901 /* Localizable.strings */; };
 		DC847C81D357F8EFA63B745F /* KubernannyWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 815587D4CAF0E6E959303C30 /* KubernannyWidget.swift */; };
@@ -106,10 +110,13 @@
 		A88B2D13D5A4814282389E03 /* KubernannyWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = KubernannyWidget.entitlements; sourceTree = "<group>"; };
 		A8B267767B10BEDE3F91CF76 /* NotificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		AB859A1FE6C479A5BD8F3C31 /* StatusPush.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StatusPush.swift; sourceTree = "<group>"; };
+		B4AC27B35CBCF370E6C3FC9B /* LiveIncidents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveIncidents.swift; sourceTree = "<group>"; };
 		C6781E34BC5CB059E92C4B0F /* PushCrypto.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushCrypto.swift; sourceTree = "<group>"; };
 		D1235CE4F3ED1CBD58A5055B /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		E76DA5917F9464E2591A1789 /* LiveIncidentActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveIncidentActivity.swift; sourceTree = "<group>"; };
 		F31882D1BA597DD30FBC800C /* KubernannyWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KubernannyWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F33AE835DE5529A25D5965C6 /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F8A8FA5ECA252A7356201C1E /* LiveIncidentAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveIncidentAttributes.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -154,6 +161,8 @@
 				A88B2D13D5A4814282389E03 /* KubernannyWidget.entitlements */,
 				8051DAC31A9316D94DD15895 /* WidgetViews.swift */,
 				947CA105DE4DFBC75AF1839B /* ClusterIntent.swift */,
+				F8A8FA5ECA252A7356201C1E /* LiveIncidentAttributes.swift */,
+				E76DA5917F9464E2591A1789 /* LiveIncidentActivity.swift */,
 			);
 			name = KubernannyWidget;
 			path = KubernannyWidget;
@@ -205,6 +214,7 @@
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 				55FFC70D46CE488F2965618A /* App.entitlements */,
+				B4AC27B35CBCF370E6C3FC9B /* LiveIncidents.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -426,6 +436,8 @@
 				B388E2F99A0D3838D7DACE12 /* WidgetData.swift in Sources */,
 				3B78C8C24C80AEE93469AC1E /* WidgetViews.swift in Sources */,
 				401D79EA0B73EA72673F80A2 /* ClusterIntent.swift in Sources */,
+				B596D4747F26A0083D7E8A05 /* LiveIncidentAttributes.swift in Sources */,
+				C67FD428C412A170CD0B7728 /* LiveIncidentActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -439,6 +451,8 @@
 				2981A62BAACE2D86D3DDD29A /* PushKeys.swift in Sources */,
 				F2D0D03EBBAA25BAE97DD025 /* WidgetPushStatus.swift in Sources */,
 				7F4EEBAA1FAF2AC1EF661F4E /* StatusPush.swift in Sources */,
+				00555A2A08FC53DDCB44475E /* LiveIncidentAttributes.swift in Sources */,
+				2A0DED62FEFD490C3CD73968 /* LiveIncidents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

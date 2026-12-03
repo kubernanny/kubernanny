@@ -43,7 +43,10 @@ public class KubernannyPushPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHand
         CAPPluginMethod(name: "removeKey", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getMarker", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setMarker", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "removeMarker", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "removeMarker", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getLiveMode", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setLiveMode", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncLive", returnType: CAPPluginReturnPromise)
     ]
 
     /// Keep in step with `PushKeys.swift` in the extension.
@@ -196,5 +199,36 @@ public class KubernannyPushPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHand
             kSecAttrAccessGroup as String: Self.accessGroup,
             kSecAttrSynchronizable as String: false
         ]
+    }
+
+    // MARK: Live Activity of open problems (the app's LiveIncidents.swift; docs/NOTIFICATIONS.md, "Live notification")
+
+    private static let liveModeKey = "kubernanny.live.mode"
+
+    private static func normalizedLiveMode(_ mode: String?) -> String {
+        ["outages", "all"].contains(mode ?? "") ? mode! : "off"
+    }
+
+    /// Rejects below iOS 16.2 (no Live Activities): the app then shows no setting.
+    @objc func getLiveMode(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else {
+            call.reject("Live Activities need iOS 16.2")
+            return
+        }
+        call.resolve(["mode": Self.normalizedLiveMode(UserDefaults.standard.string(forKey: Self.liveModeKey))])
+    }
+
+    @objc func setLiveMode(_ call: CAPPluginCall) {
+        let mode = Self.normalizedLiveMode(call.getString("mode"))
+        UserDefaults.standard.set(mode, forKey: Self.liveModeKey)
+        NotificationCenter.default.post(name: Notification.Name("KubernannyLiveModeChanged"), object: nil)
+        call.resolve(["mode": mode])
+    }
+
+    /// The state the app shows, per cluster ({id, name, critical, warning, since?, first?}): starts, updates or ends activities.
+    @objc func syncLive(_ call: CAPPluginCall) {
+        let clusters = (call.getArray("clusters") as? [[String: Any]]) ?? []
+        NotificationCenter.default.post(name: Notification.Name("KubernannyLiveSync"), object: nil, userInfo: ["clusters": clusters])
+        call.resolve()
     }
 }

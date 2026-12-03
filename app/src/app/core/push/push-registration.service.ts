@@ -47,7 +47,7 @@ export class PushRegistration {
     const keys = generateKeyPair();
     const kid = pushKeyId(keys.publicKey);
     const key = toBase64Url(keys.publicKey);
-    const widget = (await this.widgetClusters()).has(cluster.id);
+    const widget = (await this.statusClusters()).wants(cluster.id);
     const deadman = deadmanChoice(cluster);
     await this.native.storeKey({
       kid,
@@ -118,7 +118,7 @@ export class PushRegistration {
   /**
    * On start and whenever the app comes back to the front: FCM may hand out
    * a new token (app restored, data cleared, token rotated), and a widget may
-   * have been placed or removed meanwhile. Each cluster with push registered
+   * have been placed or removed (or the live notification switched) meanwhile. Each cluster with push registered
    * whose token or widget flag changed is registered again, with the same
    * push key; the agent then sends the widget's hourly status push, or stops
    * (docs/NOTIFICATIONS.md, "The home-screen widget"). Quiet on failure; the
@@ -144,9 +144,9 @@ export class PushRegistration {
     } catch {
       return;
     }
-    const shown = await this.widgetClusters();
+    const shown = await this.statusClusters();
     for (const cluster of clusters) {
-      const widget = shown.has(cluster.id);
+      const widget = shown.wants(cluster.id);
       const deadman = deadmanChoice(cluster);
       // A registration from before the dead man's switch (`deadman` absent) is made again once, with the default.
       if (
@@ -172,6 +172,19 @@ export class PushRegistration {
         }
       }
     }
+  }
+
+  /**
+   * Which clusters want the hourly status push (`widget: true` at the agent):
+   * those a placed widget shows, and every cluster while the live
+   * notification is on, which needs the status push to stay current and to
+   * end when an incident resolves between alerts (docs/NOTIFICATIONS.md,
+   * "Live notification").
+   */
+  private async statusClusters(): Promise<{ wants: (id: string) => boolean }> {
+    const [shown, live] = await Promise.all([this.widgetClusters(), this.native.liveMode()]);
+    const all = live !== null && live !== 'off';
+    return { wants: (id) => all || shown.has(id) };
   }
 
   /**

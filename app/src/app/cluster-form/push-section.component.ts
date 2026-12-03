@@ -13,6 +13,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 
 import { AgentPushView, ClusterConfig } from '../core/agent.model';
 import { AgentClient, describeError } from '../core/agent-client.service';
+import { LiveSync } from '../core/push/live-sync.service';
 import { LiveMode, NativePushStatus, PushNative } from '../core/push/push-native';
 import { PushRegistration } from '../core/push/push-registration.service';
 import { pushTestResult } from '../core/push/push-test-result';
@@ -220,6 +221,7 @@ export class PushSectionComponent {
 
   private readonly native = inject(PushNative);
   private readonly registration = inject(PushRegistration);
+  private readonly liveSync = inject(LiveSync);
   private readonly client = inject(AgentClient);
   private readonly toasts = inject(ToastController);
   private readonly language = inject(LanguageService);
@@ -372,6 +374,9 @@ export class PushSectionComponent {
     const tr = this.language.translator();
     try {
       this.liveMode.set(await this.native.setLiveMode(mode));
+      // On, every cluster asks the agent for the hourly status push that keeps the notification current; off, only widgets do.
+      await this.registration.refreshRegistrations();
+      this.liveSync.resend();
     } catch (err) {
       await this.toast(describeError(err, tr), 'danger');
     }
