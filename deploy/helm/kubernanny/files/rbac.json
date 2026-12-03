@@ -186,6 +186,7 @@
           "nodes",
           "backups",
           "backuptargets",
+          "settings",
           "replicas"
         ],
         "verbs": [
