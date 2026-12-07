@@ -2,6 +2,19 @@
 
 Agent, chart and relay. The apps in the App Store and on Google Play have their own release notes (`fastlane/release-notes/`).
 
+## [0.7.0](https://github.com/kubernanny/kubernanny/compare/v0.6.1...v0.7.0) (2026-12-07)
+
+
+### Added
+
+* Grafana dashboards in the app ([f97fa3b](https://github.com/kubernanny/kubernanny/commit/f97fa3b0dee74bcb828d87f2818b6a3939b4649e))
+
+
+### Fixed
+
+* **agent:** match a dashboard's regular expressions with a time limit ([cb0f84e](https://github.com/kubernanny/kubernanny/commit/cb0f84e46d814f6a264e381e4a5ebc9170431e08))
+* **agent:** one time budget and one context for all dashboard patterns ([c8bf08e](https://github.com/kubernanny/kubernanny/commit/c8bf08ecf414d27819695e244cb01bf786d68573))
+
 ## [0.6.1](https://github.com/kubernanny/kubernanny/compare/v0.6.0...v0.6.1) (2026-12-03)
 
 
