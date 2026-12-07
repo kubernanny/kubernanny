@@ -3,6 +3,8 @@
  * the dashboard, its variables and the data frames come from an HTTP service,
  * so every field goes through `modules/untrusted.ts` and every list is cut.
  */
+import { createContext, Script } from 'node:vm';
+
 import { list, num, record, str } from '../modules/untrusted';
 
 /** Panels one dashboard shows; node-exporter-full has about 130. */
@@ -123,18 +125,46 @@ function dataSource(value: unknown): DataSourceRef {
   return { uid: str(r.uid, 200), type: str(r.type, 100) };
 }
 
-/** A repeated group that repeats inside itself, like `(a+)+`: can take forever on a short text. */
-const NESTED_REPEAT = /\([^)]*[+*}][^)]*\)\s*[+*{]/;
+/** How long one match may take; a sane pattern needs microseconds. */
+const REGEX_MS = 20;
+const MATCH = new Script('re.exec(text)');
 
-/** A regular expression from a dashboard (`/…/i` or bare); null when it is none, or could stall the agent. */
-export function dashboardRegex(raw: string): RegExp | null {
+/**
+ * A regular expression from a dashboard, matched with a time limit: some
+ * patterns take forever on a short text, and no look at a pattern finds them
+ * all. One that ran out of time is not tried again.
+ */
+export class DashboardRegex {
+  private stuck = false;
+  private readonly context: { re: RegExp; text: string };
+
+  constructor(re: RegExp) {
+    this.context = createContext({ re, text: '' }) as { re: RegExp; text: string };
+  }
+
+  exec(text: string): RegExpExecArray | null {
+    if (this.stuck) {
+      return null;
+    }
+    this.context.text = text.slice(0, 300);
+    try {
+      return MATCH.runInContext(this.context, { timeout: REGEX_MS }) as RegExpExecArray | null;
+    } catch {
+      this.stuck = true;
+      return null;
+    }
+  }
+}
+
+/** A regular expression as a dashboard writes it (`/…/i` or bare); null when it is none. */
+export function dashboardRegex(raw: string): DashboardRegex | null {
   const m = /^\/(.*)\/([gimsuy]*)$/s.exec(raw);
   const source = m ? m[1]! : raw;
-  if (!source || source.length > 300 || NESTED_REPEAT.test(source)) {
+  if (!source || source.length > 300) {
     return null;
   }
   try {
-    return new RegExp(source, (m?.[2] ?? '').replace(/[gy]/g, ''));
+    return new DashboardRegex(new RegExp(source, (m?.[2] ?? '').replace(/[gy]/g, '')));
   } catch {
     return null;
   }
@@ -222,7 +252,7 @@ function overrides(value: unknown): Panel['overrides'] {
           : matcher.id === 'byFrameRefID'
             ? (_: string, refId: string) => refId === wanted
             : re
-              ? (name: string) => re.test(name.slice(0, 300))
+              ? (name: string) => re.exec(name) !== null
               : null;
       return matches ? [{ matches, options }] : [];
     });
@@ -481,6 +511,9 @@ export function parseVariableQuery(
   query: string,
 ): { kind: 'labels'; label: string; match?: string } | { kind: 'result'; expr: string } | null {
   const q = query.trim();
+  if (q.length > 2000) {
+    return null;
+  }
   const labels = /^label_values\((?:(.+),)?\s*([a-zA-Z_]\w*)\s*\)$/s.exec(q);
   if (labels) {
     return { kind: 'labels', label: labels[2]!, ...(labels[1] ? { match: labels[1].trim() } : {}) };
@@ -497,7 +530,7 @@ export function filterValues(values: string[], regex: string): string[] {
   }
   const out = new Set<string>();
   for (const v of values) {
-    const m = re ? re.exec(v.slice(0, 300)) : null;
+    const m = re ? re.exec(v) : null;
     if (re && !m) {
       continue;
     }

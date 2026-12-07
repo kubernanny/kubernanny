@@ -115,11 +115,20 @@ describe('variables', () => {
     expect(parseVariableQuery('metrics(up)')).toBeNull();
   });
 
-  it('filters by the regex, and refuses one that could stall the agent', () => {
+  it('filters by the regex', () => {
     expect(filterValues(['a-1', 'b-2', 'a-3'], '/a-(\\d)/')).toEqual(['1', '3']);
-    expect(dashboardRegex('/(a+)+$/')).toBeNull();
-    expect(filterValues(['aaaa'], '/(a+)+$/')).toEqual([]);
     expect(customValues('1m, Five : 5m,a\\,b')).toEqual(['1m', '5m', 'a,b']);
+  });
+
+  it.each(['(a+)+$', '(a|a)*$', '((a)*)*$', '(a|aa)+$'])('stops %s instead of stalling the agent', (pattern) => {
+    const started = Date.now();
+    const re = dashboardRegex(`/${pattern}/`)!;
+    const evil = `${'a'.repeat(200)}!`;
+    for (let i = 0; i < 1000; i++) {
+      expect(re.exec(evil)).toBeNull();
+    }
+    expect(filterValues([evil, evil], `/${pattern}/`)).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });
 
