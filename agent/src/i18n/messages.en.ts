@@ -849,6 +849,11 @@ export const en = {
     'For a recognised component without a deep check of its own: whether its workloads are ready and whether pods crash, from the Kubernetes API.',
   'error.logsContextOff': 'Logs around problems are switched off (Helm logs.context or the Logs action).',
   'error.logsBrowseOff': 'Browsing logs is switched off (Helm logs.browse or the Logs action).',
+  'dashboards.otherSource': (p) => `Reads from a data source the app cannot show (${p.type}).`,
+  'error.dashboardsOff': 'Dashboards are switched off (Helm dashboards.enabled), or no Grafana was found.',
+  'error.grafanaDenied':
+    'Grafana refuses access. Check the token in the Secret (Helm dashboards.existingSecret): it needs the Viewer role.',
+  'error.grafanaFailed': 'Grafana does not answer as expected. Check its address (Helm dashboards.url).',
   'upgrade.release.title': (p) => `Kubernetes ${p.next} is released`,
   'upgrade.release.ok': (p) => `Supported until ${p.eol}.`,
   'upgrade.release.unknown':

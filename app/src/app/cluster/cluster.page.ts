@@ -7,6 +7,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -26,6 +27,7 @@ import {
 } from '@ionic/angular/standalone';
 import { TranslocoDirective } from '@jsverse/transloco';
 
+import { DashboardFeatures } from '../core/agent.model';
 import { AgentClient } from '../core/agent-client.service';
 import { ClusterDataStore } from '../core/cluster-data.store';
 import { ClusterStore } from '../core/cluster-store.service';
@@ -42,6 +44,7 @@ import { PendingSyncSheet } from './pending-sync-sheet';
 import { ResourceRail } from './resource-rail';
 import { statusReport } from './status-report';
 import { BackupsTab } from './tabs/backups.tab';
+import { DashboardsTab } from './tabs/dashboards.tab';
 import { EventsTab } from './tabs/events.tab';
 import { NetworkTab } from './tabs/network.tab';
 import { NodesTab } from './tabs/nodes.tab';
@@ -51,11 +54,20 @@ import { StorageTab } from './tabs/storage.tab';
 import { WorkloadsTab } from './tabs/workloads.tab';
 
 export type Tab =
-  'lage' | 'dienste' | 'nodes' | 'workloads' | 'speicher' | 'backups' | 'netzwerk' | 'ereignisse';
+  | 'lage'
+  | 'dienste'
+  | 'dashboards'
+  | 'nodes'
+  | 'workloads'
+  | 'speicher'
+  | 'backups'
+  | 'netzwerk'
+  | 'ereignisse';
 
 const NEEDS: Record<Tab, Parameters<ClusterDataStore['need']>> = {
   lage: ['history', 'incidents'],
   dienste: [],
+  dashboards: [],
   nodes: ['nodes', 'history'],
   workloads: ['workloads'],
   speicher: ['storage'],
@@ -92,6 +104,7 @@ const NEEDS: Record<Tab, Parameters<ClusterDataStore['need']>> = {
     NetworkTab,
     EventsTab,
     BackupsTab,
+    DashboardsTab,
   ],
   templateUrl: './cluster.page.html',
   styleUrl: './cluster.page.scss',
@@ -166,6 +179,7 @@ export class ClusterPage {
   );
   /** Something to report: the agent answered at least once. */
   readonly canShare = computed(() => Boolean(this.state()?.snapshot));
+  readonly dashboards = signal<DashboardFeatures | null>(null);
   readonly tabs = computed(() => {
     const v = this.view();
     const tr = this.language.translator();
@@ -182,6 +196,10 @@ export class ClusterPage {
       { id: 'backups' as Tab, label: tr.t('cluster.tabs.backups'), badge: this.backupBadge() },
       { id: 'netzwerk' as Tab, label: tr.t('cluster.tabs.network'), badge: null },
       { id: 'ereignisse' as Tab, label: tr.t('cluster.tabs.events'), badge: null },
+      // Only with an agent that shows them (Helm dashboards.enabled).
+      ...(this.dashboards()?.enabled
+        ? [{ id: 'dashboards' as Tab, label: tr.t('cluster.tabs.dashboards'), badge: null }]
+        : []),
     ];
   });
 
@@ -214,6 +232,22 @@ export class ClusterPage {
       if (cluster) {
         this.data.use(cluster);
         this.data.need(...NEEDS[this.tab()]);
+      }
+    });
+    // Asked once the agent has answered (and again after an update of it), not while it cannot be reached.
+    const agent = computed(() => {
+      const version = this.state()?.snapshot?.agentVersion;
+      return version ? `${this.id()} ${version}` : null;
+    });
+    effect(() => {
+      const key = agent();
+      const cluster = untracked(() => this.cluster());
+      if (key && cluster) {
+        void this.client.dashboardFeatures(cluster).then((features) => {
+          if (key === agent()) {
+            this.dashboards.set(features);
+          }
+        });
       }
     });
     // Every new status answer also refreshes the open detail views.

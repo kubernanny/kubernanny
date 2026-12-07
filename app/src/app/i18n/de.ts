@@ -84,6 +84,7 @@ export const de = {
       network: 'Netzwerk',
       events: 'Ereignisse',
       backups: 'Backups',
+      dashboards: 'Dashboards',
     },
     headline: {
       noConnection: 'Keine Verbindung zum Agent',
@@ -707,6 +708,25 @@ export const de = {
     rollback: 'Zurückrollen …',
     howMeasured: 'So wird das gemessen',
     moreInDocs: 'Mehr in der Doku',
+  },
+  dashboards: {
+    search: 'Dashboards suchen',
+    none: 'Kein Dashboard gefunden.',
+    pin: '{{title}} oben behalten',
+    range60: '1 h',
+    range360: '6 h',
+    range1440: '24 h',
+    range10080: '7 Tage',
+    all: 'Alle',
+    noPanels: 'Dieses Dashboard hat keine Panels, die die App lesen kann.',
+    noData: 'Keine Daten in diesem Zeitraum.',
+    allSeries: 'Alle {{count}} anzeigen',
+    fewerSeries: 'Weniger anzeigen',
+    leftOut: '{{count}} weitere in Grafana.',
+    unsupportedType: 'Diese Art von Panel kann die App nicht zeichnen.',
+    unsupportedSource: 'Die Datenquelle dieses Panels kann die App nicht zeigen.',
+    unsupportedTransform:
+      'Grafana formt die Daten dieses Panels auf eine Weise um, die die App nicht beherrscht.',
   },
   logs: {
     title: 'Logs',

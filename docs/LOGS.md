@@ -1,6 +1,6 @@
 # Logs
 
-Kubernanny shows logs where they help with a problem, and, if you switch it on, of any workload with a search. It is not a log platform: no dashboards, no saved queries, no live tail. For those, Grafana stays the tool, and Kubernanny links into it.
+Kubernanny shows logs where they help with a problem, and, if you switch it on, of any workload with a search. It is not a log platform: no saved queries, no live tail. For those, Grafana stays the tool, and Kubernanny links into it. Grafana's dashboards have a page of their own: [DASHBOARDS.md](DASHBOARDS.md).
 
 ## Contents
 

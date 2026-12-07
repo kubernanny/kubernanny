@@ -188,6 +188,28 @@ spec:
             - name: GRAFANA_LOKI_DATASOURCE
               value: {{ .Values.logs.grafanaLokiDatasource | quote }}
             {{- end }}
+            {{- if (.Values.dashboards).enabled }}
+            - name: DASHBOARDS
+              value: "on"
+            {{- with .Values.dashboards.url }}
+            - name: DASHBOARDS_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.dashboards.only }}
+            - name: DASHBOARDS_ONLY
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- with .Values.dashboards.existingSecret }}
+            {{- if not $.Values.dashboards.url }}
+            {{- fail "dashboards.existingSecret needs dashboards.url: the token is only sent to an address you name" }}
+            {{- end }}
+            - name: GRAFANA_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: GRAFANA_TOKEN
+            {{- end }}
+            {{- end }}
             {{- if .Values.backupCheck.enabled }}
             - name: BACKUP_CHECK
               value: "on"

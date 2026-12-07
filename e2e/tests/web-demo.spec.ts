@@ -40,6 +40,7 @@ test.describe('web demo (no agent, nothing leaves the browser)', () => {
       ['Backups', 'app-backups-tab'],
       ['Netzwerk', 'app-network-tab'],
       ['Ereignisse', 'app-events-tab'],
+      ['Dashboards', 'app-dashboards-tab'],
       ['Übersicht', 'app-overview-tab'],
     ] as const) {
       await openTab(page, tab);
@@ -52,6 +53,30 @@ test.describe('web demo (no agent, nothing leaves the browser)', () => {
     await page.locator('ion-alert button', { hasText: 'neu starten' }).click();
     await expectToast(page, /Demo: .* ist behoben/);
     await expect(cluster.locator('app-issue-list .title', { hasText: title })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('finds a Grafana dashboard, pins it, and draws its panels for a range and a variable', async ({ page }) => {
+    const errors = watchErrors(page, [/healthz/, /404/]);
+    await page.goto(`${DEMO}/#/demo`);
+    await page.locator('app-clusters a', { hasText: 'homelab' }).first().click();
+    await openTab(page, 'Dashboards');
+    const tab = visiblePage(page).locator('app-dashboards-tab');
+    await expect(tab.locator('.open')).toHaveText([/Shop API/, /Nodes/]);
+    await tab.getByRole('button', { name: 'Nodes oben behalten' }).click();
+    await expect(tab.locator('.open')).toHaveText([/Nodes/, /Shop API/]);
+    await tab.locator('input').fill('node');
+    await expect(tab.locator('.open')).toHaveCount(1);
+    await tab.locator('.open').click();
+
+    const cpu = page.locator('app-dashboard app-panel-card', { hasText: 'CPU' });
+    await expect(cpu.locator('path.line')).toHaveCount(3);
+    await page.locator('app-dashboard ion-segment-button', { hasText: '24 h' }).click();
+    await page.locator('app-dashboard ion-select').click();
+    await page.locator('ion-alert button', { hasText: 'rke2-node-4' }).click();
+    await page.locator('ion-alert button', { hasText: 'OK' }).click();
+    await expect(cpu.locator('path.line')).toHaveCount(1);
+    await expect(cpu.locator('li')).toContainText('rke2-node-4');
     expect(errors).toEqual([]);
   });
 

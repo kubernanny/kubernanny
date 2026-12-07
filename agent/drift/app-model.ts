@@ -8,6 +8,7 @@
  */
 import type * as App from '../../app/src/app/core/agent.model';
 import type { RollbackApp } from '../src/checks/argocd-rollback';
+import type { DashboardFeatures, DashboardItem, DashboardView, PanelData } from '../src/dashboards/dashboards.service';
 import type { Text } from '../src/i18n/text';
 import type { ModuleView } from '../src/modules/types';
 import type { SettingsPatch, SettingsView } from '../src/settings/settings.service';
@@ -56,6 +57,10 @@ export const checks = [
   ok<Reads<Wire<Series>, App.Series>>(),
   ok<Reads<Wire<SettingsView>, App.SettingsView>>(),
   ok<Reads<Wire<RollbackApp>, App.RollbackApp>>(),
+  ok<Reads<Wire<DashboardFeatures>, App.DashboardFeatures>>(),
+  ok<Reads<Wire<DashboardItem>, App.DashboardItem>>(),
+  ok<Reads<Wire<DashboardView>, App.DashboardView>>(),
+  ok<Reads<Wire<PanelData>, App.PanelData>>(),
   // The other direction for what the app sends.
   ok<Reads<App.SettingsPatch, SettingsPatch>>(),
 ];

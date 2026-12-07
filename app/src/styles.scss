@@ -26,6 +26,15 @@
   --crit: #d92d4a;
   --accent: #4d5fd6;
   --chart: #4d5fd6;
+  /* Several series in one chart: a fixed order, checked for colour blindness against --surface. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
   --ok-soft: rgba(14, 159, 119, 0.12);
   --warn-soft: rgba(185, 120, 0, 0.13);
   --crit-soft: rgba(217, 45, 74, 0.11);
@@ -67,6 +76,14 @@
   --crit: #ff5d73;
   --accent: #8ea2ff;
   --chart: #8ea2ff;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
   --ok-soft: rgba(54, 214, 168, 0.13);
   --warn-soft: rgba(245, 184, 61, 0.14);
   --crit-soft: rgba(255, 93, 115, 0.15);
@@ -176,6 +193,15 @@ ion-segment-button {
 
 .md ion-segment-button {
   --indicator-color: var(--ink);
+}
+
+/* A dashboard has many panels: on a large screen it gets the room Ionic's dialog size would not give it. */
+@media (min-width: 768px) {
+  ion-modal.dashboard {
+    --width: min(72rem, 94vw);
+    --height: 92vh;
+    --border-radius: var(--radius-l);
+  }
 }
 
 ion-modal.sheet {

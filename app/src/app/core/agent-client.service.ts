@@ -20,6 +20,9 @@ import {
   BackupsView,
   BrowseWorkload,
   ClusterConfig,
+  DashboardFeatures,
+  DashboardItem,
+  DashboardView,
   EventView,
   HistoryView,
   IncidentReport,
@@ -32,6 +35,7 @@ import {
   NetworkView,
   NodeRisk,
   NodeView,
+  PanelData,
   Rightsizing,
   SettingsPatch,
   SettingsView,
@@ -265,6 +269,49 @@ export class AgentClient {
     query: LogQuery,
   ): Promise<LogPage> {
     return this.call(cluster, 'GET', `/logs/search?${logParams(target, query)}`);
+  }
+
+  /** Whether the agent shows Grafana dashboards; null from an agent without them (before 0.7). */
+  dashboardFeatures(cluster: ClusterConfig): Promise<DashboardFeatures | null> {
+    return this.call<DashboardFeatures>(cluster, 'GET', '/dashboards/features').catch(() => null);
+  }
+
+  /** Dashboards whose title matches; all of them without a query. */
+  dashboards(cluster: ClusterConfig, query: string): Promise<DashboardItem[]> {
+    return this.call(
+      cluster,
+      'GET',
+      `/dashboards${query ? `?${dashboardParams({ q: query })}` : ''}`,
+    );
+  }
+
+  /** A dashboard's panels and variables, without data. */
+  dashboardView(
+    cluster: ClusterConfig,
+    uid: string,
+    minutes: number | undefined,
+    vars: Record<string, string>,
+  ): Promise<DashboardView> {
+    return this.call(
+      cluster,
+      'GET',
+      `/dashboards/view?${dashboardParams({ uid, ...(minutes ? { minutes: String(minutes) } : {}) }, vars)}`,
+    );
+  }
+
+  /** The data of one panel. */
+  dashboardPanel(
+    cluster: ClusterConfig,
+    uid: string,
+    panel: number,
+    minutes: number,
+    vars: Record<string, string>,
+  ): Promise<PanelData> {
+    return this.call(
+      cluster,
+      'GET',
+      `/dashboards/panel?${dashboardParams({ uid, panel: String(panel), minutes: String(minutes) }, vars)}`,
+    );
   }
 
   /** What losing each node would do; null from an agent without it. */
@@ -610,6 +657,18 @@ export class AgentClient {
 }
 
 /** Query parameters of a log request; empty values are left out. */
+/** The path may hold only what `validPath` of the protocol allows: URLSearchParams leaves `*` as it is. */
+export function dashboardParams(
+  base: Record<string, string>,
+  vars: Record<string, string> = {},
+): string {
+  const params = new URLSearchParams(base);
+  if (Object.keys(vars).length > 0) {
+    params.set('vars', JSON.stringify(vars));
+  }
+  return params.toString().replace(/\*/g, '%2A');
+}
+
 export function logParams(base: Record<string, string>, query: LogQuery): URLSearchParams {
   const params = new URLSearchParams(base);
   for (const [k, v] of Object.entries(query)) {

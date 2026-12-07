@@ -39,6 +39,9 @@ Chart: `deploy/helm/kubernanny` (OCI: `oci://ghcr.io/kubernanny/charts/kubernann
 | `logs.context` | `true` | Logs around an open problem in the app: the pods the issue names, from 10 minutes before it ([LOGS.md](LOGS.md)). Needs the `logs` action |
 | `logs.browse` | `false` | Logs of any workload with search and a time range. Any paired device can then read every pod's logs ([LOGS.md](LOGS.md#what-a-device-can-read)) |
 | `logs.lokiUrl` / `grafanaUrl` / `grafanaLokiDatasource` | `""` / `""` / `loki` | Loki when not detected; Grafana as the phone reaches it, for "Open in Grafana" links, and its Loki data source |
+| `dashboards.enabled` | `false` | Grafana dashboards in the app, with search ([DASHBOARDS.md](DASHBOARDS.md)). Any paired device can then see them |
+| `dashboards.url` / `existingSecret` | `""` / `""` | Grafana inside the cluster, and the Secret with a Viewer token under `GRAFANA_TOKEN`. Without a URL the detected Grafana is asked without a token (anonymous access) |
+| `dashboards.only` | `[]` | Only these dashboards, by uid. Empty: every one the token can see |
 | `checks.systemNamespaces` | `[]` | Namespaces the security posture check skips, on top of kube-system and the other system namespaces it knows |
 | `vulnerabilities.enabled` | `false` | Switches the `vulnerabilities` module on for this install: sends component package names and versions to api.osv.dev (or `dbUrl`). It only covers the Kubernetes version and 13 recognised components, not your own images; Trivy Operator in the cluster covers every image (the `trivy` integration reads its reports, on by default when found). The app can still switch it off; `checks.disabled: [vulnerabilities]` locks it off. See [SECURITY-CHECKS.md](SECURITY-CHECKS.md) |
 | `vulnerabilities.dbUrl` | `""` | OSV-compatible mirror instead of `https://api.osv.dev` (https, or http to an in-cluster `*.svc` host) |

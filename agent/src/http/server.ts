@@ -136,6 +136,18 @@ export function strQuery(call: Call, name: string): string {
   return call.query(name) as string;
 }
 
+/** Optional string query parameter, at most `max` characters; empty counts as absent. */
+export function optQuery(call: Call, name: string, max = 200): string | undefined {
+  const v: unknown = call.query(name);
+  if (v === undefined || v === '') {
+    return undefined;
+  }
+  if (typeof v !== 'string' || v.length > max) {
+    throw new BadRequestError(`${name} must be a string of at most ${max} characters`);
+  }
+  return v;
+}
+
 // ---- bodies ----
 
 class BodyError extends Error {

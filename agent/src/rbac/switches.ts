@@ -144,6 +144,13 @@ export const SWITCHES: readonly HardSwitch[] = [
       '`GET /api/logs/workloads` and `/api/logs/search` answer 403: a device reads no logs but those of pods with a problem',
   },
   {
+    value: 'dashboards.enabled',
+    set: 'dashboards.enabled: false (default)',
+    hard: true,
+    routes: '`GET /api/dashboards`, `/api/dashboards/view` and `/api/dashboards/panel` answer 403',
+    outbound: "no dashboard or query is read from Grafana (the `grafana` check's `GET /api/health` is separate)",
+  },
+  {
     value: 'backupCheck.enabled',
     set: 'backupCheck.enabled: false (default)',
     hard: true,

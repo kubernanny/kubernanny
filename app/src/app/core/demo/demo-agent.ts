@@ -7,11 +7,13 @@ import { Lang } from '../../i18n/lang';
 import { translatorFor } from '../../i18n/translator';
 import {
   AcceptedAdvisory,
+  DashboardView,
   IncidentsView,
   Issue,
   Light,
   LogPage,
   ModuleView,
+  PanelData,
   SettingsPatch,
   SettingsView,
   Snapshot,
@@ -164,6 +166,25 @@ export class DemoAgent {
           throw new AgentError(404, 'NOT_FOUND', tr.t('demo.noLogs'));
         }
         return filterLogPage(page, q('q'), q('level'), q('before')) as T;
+      }
+      case route === 'GET /dashboards/features':
+        return (data.dashboards?.features ?? null) as T;
+      case route === 'GET /dashboards':
+        return (data.dashboards?.items ?? []).filter((d) =>
+          d.title.toLowerCase().includes(q('q').toLowerCase()),
+        ) as T;
+      case route === 'GET /dashboards/view' || route === 'GET /dashboards/panel': {
+        const view = data.dashboards?.views[q('uid')];
+        const vars = JSON.parse(q('vars') || '{}') as Record<string, string>;
+        const panel = data.dashboards?.panels[`${q('uid')}/${q('panel')}/${q('minutes')}`];
+        if (!view || (route.endsWith('/panel') && !panel)) {
+          throw new AgentError(404, 'NOT_FOUND', tr.t('errors.status', { status: 404 }));
+        }
+        return (
+          panel
+            ? demoPanel(panel, vars)
+            : demoView(view, Number(q('minutes')) || view.minutes, vars)
+        ) as T;
       }
       case route === 'POST /issues/silence':
         state.silenced.set(q('issue'), Date.now() + Number(q('hours')) * 3_600_000);
@@ -541,4 +562,31 @@ export function filterLogPage(page: LogPage, text: string, level: string, before
       (!before || l.time < before),
   );
   return { ...page, lines: lines.slice(0, 200), more: lines.length > 200 };
+}
+
+/** The recorded dashboard with the range and variables chosen in the demo. */
+export function demoView(
+  view: DashboardView,
+  minutes: number,
+  vars: Record<string, string>,
+): DashboardView {
+  return {
+    ...view,
+    minutes,
+    variables: view.variables.map((v) => ({
+      ...v,
+      current: vars[v.name] !== undefined ? [vars[v.name]!] : v.current,
+    })),
+  };
+}
+
+/** The demo's variables name series: a chosen one leaves only those. */
+export function demoPanel(panel: PanelData, vars: Record<string, string>): PanelData {
+  const chosen = Object.values(vars).filter((v) => v !== '$__all');
+  const keep = (s: { name: string }) => chosen.every((v) => s.name === v);
+  return {
+    ...panel,
+    ...(panel.series ? { series: panel.series.filter(keep) } : {}),
+    ...(panel.values ? { values: panel.values.filter(keep) } : {}),
+  };
 }

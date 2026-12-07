@@ -143,6 +143,11 @@ describe('agent against the demo cluster', () => {
     );
   });
 
+  it('shows no Grafana dashboards unless the deployment switches them on', async () => {
+    expect((await phone.get('/dashboards/features', 200)).body).toEqual({ enabled: false });
+    expect((await phone.get('/dashboards', 403)).body.code).toBe('DASHBOARDS_OFF');
+  });
+
   it('simulates the loss of each node and checks readiness for the next minor', async () => {
     const { body: res } = await phone.get('/resilience', 200);
     expect(res.nodes.length).toBeGreaterThan(0);

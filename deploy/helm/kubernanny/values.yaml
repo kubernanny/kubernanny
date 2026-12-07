@@ -102,6 +102,22 @@ logs:
   # uid (or name) of Grafana's Loki data source for those links.
   grafanaLokiDatasource: loki
 
+# Grafana dashboards in the app (docs/DASHBOARDS.md): the agent reads them
+# from Grafana and runs their queries through it. Off by default: a paired
+# device (a lost phone too) can then see every dashboard named here, or, with
+# none named, every one the token can see.
+dashboards:
+  enabled: false
+  # Grafana inside the cluster, e.g. http://grafana.monitoring.svc:80. Empty:
+  # the detected Grafana, which then must allow anonymous access, because the
+  # token is only ever sent to an address named here.
+  url: ""
+  # Secret in the release's namespace with the key GRAFANA_TOKEN: the token of
+  # a Grafana service account with the role Viewer.
+  existingSecret: ""
+  # Only these dashboards, by uid (the part after /d/ in their address).
+  only: []
+
 # Backup check (PROTOTYPE, off): for each target, a cheap catalog check (a
 # job lists the backups in the object store: are they there, how old, does
 # CNPG's status agree) and a real restore into a sandbox namespace (does the

@@ -942,6 +942,13 @@ export const de = {
     'Für eine erkannte Komponente ohne eigene Tiefenprüfung: ob ihre Workloads bereit sind und ob Pods abstürzen, aus der Kubernetes-API.',
   'error.logsContextOff': 'Logs am Problem sind ausgeschaltet (Helm logs.context oder die Aktion Logs).',
   'error.logsBrowseOff': 'Logs durchsuchen ist ausgeschaltet (Helm logs.browse oder die Aktion Logs).',
+  'dashboards.otherSource': (p: { type: string }) =>
+    `Liest aus einer Datenquelle, die die App nicht zeigen kann (${p.type}).`,
+  'error.dashboardsOff':
+    'Dashboards sind ausgeschaltet (Helm dashboards.enabled), oder es wurde kein Grafana gefunden.',
+  'error.grafanaDenied':
+    'Grafana verweigert den Zugriff. Prüf den Token im Secret (Helm dashboards.existingSecret): Er braucht die Rolle Viewer.',
+  'error.grafanaFailed': 'Grafana antwortet nicht wie erwartet. Prüf die Adresse (Helm dashboards.url).',
   'upgrade.release.title': (p: { next: string }) => `Kubernetes ${p.next} ist veröffentlicht`,
   'upgrade.release.ok': (p: { eol: string }) => `Unterstützt bis ${p.eol}.`,
   'upgrade.release.unknown':

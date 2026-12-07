@@ -339,6 +339,39 @@ export interface Config {
   grafanaUrl?: string;
   /** The uid (or name) of Grafana's Loki data source for those links (GRAFANA_LOKI_DATASOURCE, default "loki"). */
   grafanaLokiDatasource?: string;
+  /** Grafana dashboards in the app (GET /dashboards). DASHBOARDS, default off: widens what a device can read. */
+  dashboards?: boolean;
+  /** Grafana as the agent reaches it (DASHBOARDS_URL); else the detected service, without the token. */
+  dashboardsUrl?: string;
+  /** A service account token with the Viewer role (GRAFANA_TOKEN), sent to `dashboardsUrl` only. */
+  grafanaToken?: string;
+  /** Only these dashboards, by uid (DASHBOARDS_ONLY); empty: every one Grafana lets the token see. */
+  dashboardsOnly?: string[];
+}
+
+/** The token goes only to an address the deployment names: detection goes by image, which any pod could carry. */
+export function parseDashboards(
+  env: NodeJS.ProcessEnv,
+  demo: boolean,
+): Pick<Config, 'dashboards' | 'dashboardsUrl' | 'grafanaToken' | 'dashboardsOnly'> {
+  const dashboards = parseSwitch('DASHBOARDS', env.DASHBOARDS, demo);
+  if (!dashboards) {
+    return { dashboards };
+  }
+  const dashboardsUrl = demo ? undefined : checkNotifyUrl('DASHBOARDS_URL', env.DASHBOARDS_URL)?.replace(/\/+$/, '');
+  const grafanaToken = demo ? undefined : env.GRAFANA_TOKEN?.trim() || undefined;
+  if (grafanaToken && !dashboardsUrl) {
+    throw new Error('GRAFANA_TOKEN needs DASHBOARDS_URL: the token is only sent to an address you name');
+  }
+  const dashboardsOnly = (env.DASHBOARDS_ONLY ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const wrong = dashboardsOnly.find((uid) => !/^[\w-]{1,100}$/.test(uid));
+  if (wrong) {
+    throw new Error(`DASHBOARDS_ONLY: "${wrong}" is not a dashboard uid (the part after /d/ in its address)`);
+  }
+  return { dashboards, dashboardsUrl, grafanaToken, dashboardsOnly };
 }
 
 /** A status page slug goes into a URL path: letters, digits and dashes only, as Uptime Kuma itself allows. */
@@ -420,6 +453,7 @@ export function loadConfig(): Config {
     lokiUrl: checkNotifyUrl('LOKI_URL', process.env.LOKI_URL || undefined),
     grafanaUrl: checkGrafanaUrl(process.env.GRAFANA_URL || undefined),
     grafanaLokiDatasource: process.env.GRAFANA_LOKI_DATASOURCE || 'loki',
+    ...parseDashboards(process.env, demo !== null),
   };
 }
 

@@ -138,6 +138,9 @@
               @case ('dienste') {
                 <app-services-tab [groups]="view().groups" (open)="openModule($event)" />
               }
+              @case ('dashboards') {
+                <app-dashboards-tab [cluster]="c" [grafana]="dashboards()?.url" />
+              }
               @case ('nodes') {
                 <app-nodes-tab
                   [nodes]="data.nodes()"

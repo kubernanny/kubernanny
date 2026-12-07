@@ -143,6 +143,87 @@ export interface LogFeatures {
   grafana?: { url: string; datasource: string };
 }
 
+/** Grafana dashboards (GET /dashboards/features); null from agents before 0.7. */
+export interface DashboardFeatures {
+  enabled: boolean;
+  /** Grafana as the phone reaches it, for "Open in Grafana". */
+  url?: string;
+}
+
+export interface DashboardItem {
+  uid: string;
+  title: string;
+  folder?: string;
+  tags: string[];
+}
+
+export interface DashboardVariable {
+  name: string;
+  label: string;
+  options: { value: string; text: string }[];
+  /** What is chosen; `["$__all"]` for all. */
+  current: string[];
+  all: boolean;
+}
+
+export interface DashboardPanel {
+  id: number;
+  title: string;
+  kind: 'series' | 'values' | 'table' | 'text' | 'unsupported';
+  /** Why a panel is only shown in Grafana. */
+  reason?: 'type' | 'datasource' | 'transform';
+  /** Width in Grafana's 24 columns. */
+  width: number;
+  row?: string;
+  text?: string;
+}
+
+export interface DashboardView {
+  uid: string;
+  title: string;
+  minutes: number;
+  variables: DashboardVariable[];
+  panels: DashboardPanel[];
+}
+
+/** Grafana's unit id (`percentunit`, `reqps`, …) and decimals, as the dashboard has them. */
+export interface ShownAs {
+  unit?: string;
+  decimals?: number;
+}
+
+export interface PanelSeries extends ShownAs {
+  name: string;
+  points: [number, number | null][];
+}
+
+export interface PanelValue extends ShownAs {
+  name: string;
+  value: number | null;
+  tone?: 'ok' | 'warning' | 'critical';
+  min?: number;
+  max?: number;
+}
+
+export interface ValueMapping {
+  value?: string;
+  from?: number;
+  to?: number;
+  text: string;
+}
+
+export interface PanelData {
+  id: number;
+  series?: PanelSeries[];
+  stacked?: boolean;
+  values?: PanelValue[];
+  table?: { columns: (ShownAs & { name: string })[]; rows: (string | number | null)[][] };
+  mappings: ValueMapping[];
+  /** Series, values or rows left out. */
+  more: number;
+  error?: string;
+}
+
 export interface LogLine {
   time: string;
   pod: string;

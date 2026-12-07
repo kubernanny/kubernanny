@@ -9,6 +9,8 @@ import { IdentityService } from './auth/identity.service';
 import { principalOf } from './auth/principal';
 import { BackupCheckService, loadBackupCheckConfig } from './backup-check/backup-check.service';
 import { CONFIG, Config, loadConfig } from './config';
+import { DashboardsApi, dashboardsRoutes } from './dashboards/dashboards.routes';
+import { DashboardsService } from './dashboards/dashboards.service';
 import { DemoKubeClient } from './demo/demo-cluster';
 import { E2eApi, e2eRoutes } from './e2e/e2e.routes';
 import { E2eService } from './e2e/e2e.service';
@@ -201,6 +203,7 @@ export class Agent {
           ),
         ),
       ),
+      ...dashboardsRoutes(new DashboardsApi(new DashboardsService(kube, config, () => this.status.state().detected))),
     ];
     this.handler = createHttpHandler({
       routes: this.routes,

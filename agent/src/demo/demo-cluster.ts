@@ -2,6 +2,7 @@ import { cpuMilli, parseQuantity } from '../inventory/inventory';
 import { KubeClient, KubeError } from '../kube/kube-client';
 import { HINT_DAYS } from '../modules/kubernetes-support/evaluate';
 import { KUBERNETES_EOL } from '../modules/kubernetes-support/releases';
+import { grafanaAnswer } from './demo-grafana';
 import { DEMO_SLOW_PEER, standardAlertsAnswer } from './demo-standard-alerts';
 
 /**
@@ -2230,6 +2231,16 @@ export class DemoKubeClient extends KubeClient {
       }
       if (path.includes('/api/health')) {
         return { database: 'ok', version: '12.1.0' } as T;
+      }
+      if (path.includes('-grafana:80/proxy')) {
+        const answer = grafanaAnswer(
+          path.slice(path.indexOf('/proxy') + 6),
+          NODES.map((n) => n.name),
+          this.scenario === 'broken',
+        );
+        if (answer !== undefined) {
+          return answer as T;
+        }
       }
       throw new KubeError(404, `not found: ${path}`);
     }

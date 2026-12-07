@@ -40,6 +40,22 @@ export interface LogFeatures {
   grafana?: { url: string; datasource: string };
 }
 
+/**
+ * Grafana as the phone reaches it: GRAFANA_URL, else the first https address
+ * of the detected Grafana's ingress. None in the demo, whose Grafana is made
+ * up: no link that leads nowhere.
+ */
+export function grafanaLink(config: Config, detected: Detected[]): string | undefined {
+  if (config.demo) {
+    return undefined;
+  }
+  if (config.grafanaUrl) {
+    return config.grafanaUrl;
+  }
+  const det = detected.find((d) => d.entry.id === 'grafana');
+  return (det?.links.find((l) => l.url.startsWith('https://')) ?? det?.links[0])?.url.replace(/\/+$/, '');
+}
+
 export interface BrowseWorkload {
   namespace: string;
   kind: string;
@@ -67,8 +83,7 @@ export class LogsService {
 
   features(): LogFeatures {
     const on = this.logsActionOn();
-    // The demo's Grafana is made up: no link that leads nowhere.
-    const grafana = this.config.demo ? undefined : this.grafanaUrl();
+    const grafana = grafanaLink(this.config, this.state().detected);
     return {
       context: on && this.config.logsContext !== false,
       browse: on && this.config.logsBrowse === true,
@@ -238,14 +253,5 @@ export class LogsService {
       .filter((s) => !s.metadata.name.includes('headless') && !s.metadata.name.includes('memberlist'))
       .find((s) => s.spec?.ports?.some((p) => p.port === 3100));
     return svc ? ServiceHttp.forService(this.kube, svc, [3100]) : null;
-  }
-
-  /** GRAFANA_URL, else the first https address of the detected Grafana's ingress. */
-  private grafanaUrl(): string | undefined {
-    if (this.config.grafanaUrl) {
-      return this.config.grafanaUrl;
-    }
-    const det = this.state().detected.find((d) => d.entry.id === 'grafana');
-    return det?.links.find((l) => l.url.startsWith('https://'))?.url.replace(/\/+$/, '') ?? det?.links[0]?.url;
   }
 }

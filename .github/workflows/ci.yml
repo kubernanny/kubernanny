@@ -228,6 +228,10 @@ jobs:
           # notifications.appPush.widgetRefreshMinutes: the default sets nothing, 0 reaches the agent as off.
           ! render | grep -q 'WIDGET_REFRESH_MINUTES'
           render --set notifications.appPush.widgetRefreshMinutes=0 | grep -A1 'name: WIDGET_REFRESH_MINUTES' | grep -q '"0"'
+          # dashboards: off sets nothing, and a token without an address to send it to fails the install.
+          ! render | grep -Eq 'DASHBOARDS|GRAFANA_TOKEN'
+          render --set dashboards.enabled=true --set dashboards.url=http://grafana.monitoring.svc --set dashboards.existingSecret=x | grep -q 'GRAFANA_TOKEN'
+          ! render --set dashboards.enabled=true --set dashboards.existingSecret=x >/dev/null 2>&1
           render | grep -q 'ceph.rook.io'
           ! render --set 'checks.disabled={rook-ceph,kyverno,gatekeeper}' | grep -Eq 'ceph.rook.io|kyverno.io|wgpolicyk8s.io|gatekeeper.sh'
           # image-updates: off unless enabled, and no registry egress once checks.disabled names it.

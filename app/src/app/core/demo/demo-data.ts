@@ -2,6 +2,9 @@ import {
   AgentInfo,
   BackupsView,
   BrowseWorkload,
+  DashboardFeatures,
+  DashboardItem,
+  DashboardView,
   EventView,
   HistoryView,
   IncidentsView,
@@ -11,6 +14,7 @@ import {
   NetworkView,
   NodeRisk,
   NodeView,
+  PanelData,
   Rightsizing,
   SettingsView,
   Snapshot,
@@ -51,6 +55,13 @@ export interface DemoData {
   resilience?: { nodes: NodeRisk[] };
   upgradeCheck?: UpgradeCheck;
   rightsizing?: Rightsizing;
+  /** Recordings from agent 0.7 on; panels by `uid/panel/minutes`, with their variables as stored. */
+  dashboards?: {
+    features: DashboardFeatures;
+    items: DashboardItem[];
+    views: Record<string, DashboardView>;
+    panels: Record<string, PanelData>;
+  };
   /** Recordings from agent 0.4 on. */
   incidents?: IncidentsView;
   backups?: BackupsView;

@@ -286,6 +286,15 @@ All three answer a page, newest first, at most 200 lines; `more` means there are
   "lines": [{ "time": "2026-12-02T18:18:38.979Z", "pod": "web-6b7d9-x2k4p", "container": "web", "level": "info", "text": "{\"level\":\"info\",…}" }] }
 ```
 
+### Grafana dashboards
+
+Off unless `dashboards.enabled` ([DASHBOARDS.md](DASHBOARDS.md)); then all but `features` answer 403 `DASHBOARDS_OFF`. 502 `GRAFANA_DENIED` when Grafana refuses the token, 502 `GRAFANA_FAILED` when it does not answer as expected.
+
+- `GET /dashboards/features`: `{ enabled, url? }`; `url` is Grafana as the phone reaches it.
+- `GET /dashboards?q=`: `[{ uid, title, folder?, tags }]`, at most 500.
+- `GET /dashboards/view?uid=&minutes=&vars=`: `{ uid, title, minutes, variables: [{ name, label, options: [{ value, text }], current, all }], panels: [{ id, title, kind, reason?, width, row?, text? }] }`. `minutes` is rounded to 60, 360, 1440 or 10080 (default: the dashboard's own range); `vars` is a JSON object with one value per changed variable (`$__all` for all). A value that is not on offer is ignored.
+- `GET /dashboards/panel?uid=&panel=&minutes=&vars=`: the data of one panel: `series` (`[{ name, unit?, decimals?, points: [[ms, value]] }]`, at most 20, with `stacked`), `values` (at most 50) or `table` (at most 100 rows), `mappings`, `more` (how many were left out) and `error` (what a query failed with). 404 for a text or unsupported panel.
+
 ### Fields of an issue for the app
 
 Besides `id`, `severity`, `title`, `cause` and `actions`: `explain` (how the issue comes about: source, thresholds, window, for the app's "i") and `docs` (its section, `checks#<anchor>` on kubernanny.app/docs); `facts` (`[{ label, value, tone? }]`, measured values that back the issue up, e.g. the status codes of a 5xx share); `logs` (`{ namespace, workload?, pods, from }`, the pods whose logs belong to the issue).

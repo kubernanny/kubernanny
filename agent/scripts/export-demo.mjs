@@ -72,6 +72,11 @@ async function exportScenario({ scenario, name, port }) {
 async function record(base, publicKey, device, language, method, path, body) {
   const sealed = protocol.sealRequest(device, protocol.parsePublicKey(publicKey), { method, path, time: Date.now(), language, ...(body ? { body } : {}) });
   const res = await fetch(`${base}/api/e2e`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: sealed.body });
+  if (res.status === 429) {
+    // The agent's limit per device: the recording asks faster than any app.
+    await new Promise((r) => setTimeout(r, 1000));
+    return record(base, publicKey, device, language, method, path, body);
+  }
   const answer = sealed.open(new Uint8Array(await res.arrayBuffer()));
   if (answer.status >= 400) {
     throw new Error(`${method} ${path}: ${answer.status}`);
@@ -108,6 +113,18 @@ async function recordAll(base, publicKey, device, language, scenario) {
   const logWorkloads = logFeatures.browse
     ? (await call('GET', '/logs/workloads')).filter((w) => logSearch[`${w.namespace}/${w.kind}/${w.name}`])
     : [];
+  // Both dashboards with every range, variables as stored; every 4th point is plenty for a phone and keeps the file small.
+  const dashboards = { features: await call('GET', '/dashboards/features'), items: await call('GET', '/dashboards'), views: {}, panels: {} };
+  for (const { uid } of dashboards.items) {
+    const view = (dashboards.views[uid] = await call('GET', `/dashboards/view?${new URLSearchParams({ uid })}`));
+    for (const panel of view.panels.filter((p) => !['text', 'unsupported'].includes(p.kind))) {
+      for (const minutes of [60, 360, 1440, 10080]) {
+        const data = await call('GET', `/dashboards/panel?${new URLSearchParams({ uid, panel: String(panel.id), minutes: String(minutes) })}`);
+        data.series?.forEach((s) => (s.points = s.points.filter((_, i) => i % 4 === 0)));
+        dashboards.panels[`${uid}/${panel.id}/${minutes}`] = data;
+      }
+    }
+  }
   return {
     generatedAt: new Date().toISOString(),
     scenario,
@@ -135,6 +152,7 @@ async function recordAll(base, publicKey, device, language, scenario) {
     logContext,
     logSearch,
     logWorkloads,
+    dashboards,
   };
 }
 
