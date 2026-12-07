@@ -127,31 +127,45 @@ function dataSource(value: unknown): DataSourceRef {
 
 /** How long one match may take; a sane pattern needs microseconds. */
 const REGEX_MS = 20;
+/** How long all matches together may take per minute, whatever number of patterns and dashboards they come from. */
+const REGEX_BUDGET_MS = 2000;
 const MATCH = new Script('re.exec(text)');
+/** One context for every pattern: each costs memory, and a dashboard may hold thousands of patterns. */
+const matching = createContext({ re: /x/, text: '' }) as { re: RegExp; text: string };
+const spent = { since: 0, ms: 0 };
+/** Patterns that ran out of time, however often they are written; not tried again. */
+const stuck = new Set<string>();
 
 /**
  * A regular expression from a dashboard, matched with a time limit: some
  * patterns take forever on a short text, and no look at a pattern finds them
- * all. One that ran out of time is not tried again.
+ * all. Past the limit or the minute's budget nothing matches.
  */
 export class DashboardRegex {
-  private stuck = false;
-  private readonly context: { re: RegExp; text: string };
-
-  constructor(re: RegExp) {
-    this.context = createContext({ re, text: '' }) as { re: RegExp; text: string };
-  }
+  constructor(private readonly re: RegExp) {}
 
   exec(text: string): RegExpExecArray | null {
-    if (this.stuck) {
+    const started = performance.now();
+    if (started - spent.since > 60_000) {
+      spent.since = started;
+      spent.ms = 0;
+    }
+    const key = String(this.re);
+    if (spent.ms >= REGEX_BUDGET_MS || stuck.has(key)) {
       return null;
     }
-    this.context.text = text.slice(0, 300);
+    matching.re = this.re;
+    matching.text = text.slice(0, 300);
     try {
-      return MATCH.runInContext(this.context, { timeout: REGEX_MS }) as RegExpExecArray | null;
+      return MATCH.runInContext(matching, { timeout: REGEX_MS }) as RegExpExecArray | null;
     } catch {
-      this.stuck = true;
+      if (stuck.size >= 1000) {
+        stuck.clear();
+      }
+      stuck.add(key);
       return null;
+    } finally {
+      spent.ms += performance.now() - started;
     }
   }
 }

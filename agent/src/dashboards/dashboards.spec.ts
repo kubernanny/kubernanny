@@ -130,6 +130,23 @@ describe('variables', () => {
     expect(filterValues([evil, evil], `/${pattern}/`)).toEqual([]);
     expect(Date.now() - started).toBeLessThan(1000);
   });
+
+  it('spends a bounded time on any number of patterns, and recovers a minute later', () => {
+    const clock = vi.spyOn(performance, 'now');
+    const real = performance.timeOrigin;
+    let later = 120_000;
+    clock.mockImplementation(() => Date.now() - real + later);
+    const evil = `${'a'.repeat(200)}!`;
+    const started = Date.now();
+    for (let i = 0; i < 5000; i++) {
+      expect(dashboardRegex(`/(a|a)*${i}$/`)!.exec(evil)).toBeNull();
+    }
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect(dashboardRegex('/fine/')!.exec('fine')).toBeNull();
+    later += 61_000;
+    expect(dashboardRegex('/fine/')!.exec('fine')?.[0]).toBe('fine');
+    clock.mockRestore();
+  });
 });
 
 describe('values', () => {
