@@ -12,6 +12,8 @@
  */
 
 /** One database cluster to test, from BACKUP_CHECK_TARGETS (Helm `backupCheck.targets`). */
+import { BARMAN_PLUGIN } from '../checks/cnpg.check';
+
 export interface RestoreTarget {
   /** Namespace and name of the source `Cluster`. Only read, never changed. */
   namespace: string;
@@ -135,7 +137,6 @@ export const HEALTHY_PHASE = 'Cluster in healthy state';
 const DEAD_PHASES = ['Cluster is unrecoverable and needs manual intervention'];
 /** The last line the verify job prints, so a cut-off log is not read as complete. */
 export const END_MARKER = 'KUBERNANNY-RESTORE-CHECK-END';
-const BARMAN_PLUGIN = 'barman-cloud.cloudnative-pg.io';
 
 /** A short run id: base36 time + random, fits into object names (max 63 with the prefix). */
 export function runId(now: Date, random: () => number = Math.random): string {

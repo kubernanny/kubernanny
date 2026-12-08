@@ -7,7 +7,7 @@
  */
 import { type ArgoApplication, isAutomated } from '../checks/argocd.check';
 import type { Certificate } from '../checks/certificates.check';
-import type { CnpgCluster } from '../checks/cnpg.check';
+import { type CnpgCluster, hasBackup } from '../checks/cnpg.check';
 import type { LonghornVolume } from '../checks/longhorn.check';
 import { ageText, Condition, condition } from '../checks/types';
 import { MessageKey, raw, t, Text } from '../i18n/text';
@@ -80,8 +80,7 @@ export function cnpgDetails(
     const archiving = condition(c.status?.conditions, 'ContinuousArchiving');
     const healthy = c.status?.phase === 'Cluster in healthy state';
     const meta: DetailMeta[] = [];
-    const backups = c.spec?.backup || c.spec?.plugins?.some((p) => p.name.includes('barman'));
-    if (backups || c.status?.lastSuccessfulBackup) {
+    if (hasBackup(c) || c.status?.lastSuccessfulBackup) {
       meta.push(backupMeta(Date.parse(c.status?.lastSuccessfulBackup ?? ''), now, maxAgeHours));
     }
     if (archiving) {

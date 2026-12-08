@@ -459,6 +459,11 @@ describe('agent against the demo cluster', () => {
       note: 'Älter als 26 h',
       target: { type: 's3' },
     });
+    // Backs up with the barman-cloud plugin: age and destination come from its ObjectStore.
+    expect(body.rows.find((r: { id: string }) => r.id === 'cnpg/infisical/infisical-pg')).toMatchObject({
+      state: 'ok',
+      target: { type: 's3', location: 's3://shop-backups/cnpg/infisical-pg' },
+    });
     expect(body.rows.find((r: { id: string }) => r.id === 'velero/daily-apps')).toMatchObject({
       state: 'warning',
       count: 3,
@@ -502,6 +507,26 @@ describe('agent against the demo cluster', () => {
     expect(kube.writes.at(-1)).toMatchObject({
       method: 'POST',
       path: '/apis/postgresql.cnpg.io/v1/namespaces/default/backups',
+    });
+    // This cluster uses CNPG's own S3 support: no method, the CRD's default.
+    expect((kube.writes.at(-1)!.body as { spec: unknown }).spec).toEqual({ cluster: { name: 'shop-api-pg' } });
+
+    // The same cluster once it has moved to the barman-cloud plugin.
+    const get = vi.spyOn(kube, 'get').mockResolvedValueOnce({
+      metadata: { name: 'shop-api-pg', namespace: 'default' },
+      spec: { plugins: [{ name: 'barman-cloud.cloudnative-pg.io', parameters: { barmanObjectName: 'shop-api-pg' } }] },
+    });
+    const { client: tablet } = await paired('backup-tablet');
+    await tablet.post(
+      `/actions/cnpg-backup?${new URLSearchParams({ issue: 'cnpg/default/shop-api-pg/backup' })}`,
+      undefined,
+      200,
+    );
+    get.mockRestore();
+    expect((kube.writes.at(-1)!.body as { spec: unknown }).spec).toEqual({
+      cluster: { name: 'shop-api-pg' },
+      method: 'plugin',
+      pluginConfiguration: { name: 'barman-cloud.cloudnative-pg.io' },
     });
   });
 

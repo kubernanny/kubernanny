@@ -122,10 +122,10 @@ export const WRITE_EFFECTS: Record<WriteActionType, { changes: string; marker: s
   },
   'cnpg-backup': {
     changes:
-      'creates one `Backup` object (`generateName: <cluster>-kubernanny-`, label `app.kubernetes.io/created-by: kubernanny`) for the database cluster the issue names: the same as `kubectl cnpg backup`',
+      "creates one `Backup` object (`generateName: <cluster>-kubernanny-`, label `app.kubernetes.io/created-by: kubernanny`) for the database cluster the issue names, with the method that cluster uses (CNPG's own or the barman-cloud plugin): the same as `kubectl cnpg backup`",
     marker: "kind: 'Backup'",
     admission:
-      'only CREATE of a Backup naming a cluster, without `target`, `online`, `onlineConfiguration` or `pluginConfiguration`, and with `method` at most the default the CRD fills in (`barmanObjectStore`); whether the cluster exists is not checked (CNPG fails such a Backup)',
+      'only CREATE of a Backup naming a cluster, without `target`, `online` or `onlineConfiguration`, and either without `pluginConfiguration` and with `method` at most the default the CRD fills in (`barmanObjectStore`), or with `method: plugin` and the barman-cloud plugin without parameters; whether the cluster exists is not checked (CNPG fails such a Backup)',
   },
   uncordon: {
     changes:

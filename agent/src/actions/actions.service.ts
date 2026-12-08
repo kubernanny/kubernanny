@@ -7,6 +7,7 @@ import {
   SERVER_SIDE_APPLY,
   SYNC_PRUNE_LIMIT,
 } from '../checks/argocd-sync-offer';
+import { backupMethod, type CnpgCluster } from '../checks/cnpg.check';
 import { Condition, IssueAction, IssueActionType, ReconcileKind, SyncOptions, WorkloadKind } from '../checks/types';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../http/errors';
 import { t, Text } from '../i18n/text';
@@ -168,7 +169,11 @@ export class ActionsService {
         );
         done = t('action.done.restart', { kind: action.kind, name: action.name });
         break;
-      case 'cnpg-backup':
+      case 'cnpg-backup': {
+        // With the method the cluster uses right now: CNPG's own, or the barman-cloud plugin.
+        const cluster = await this.kube.get<CnpgCluster>(
+          `/apis/postgresql.cnpg.io/v1/namespaces/${enc(action.namespace)}/clusters/${enc(action.cluster)}`,
+        );
         await this.kube.create(`/apis/postgresql.cnpg.io/v1/namespaces/${enc(action.namespace)}/backups`, {
           apiVersion: 'postgresql.cnpg.io/v1',
           kind: 'Backup',
@@ -176,10 +181,11 @@ export class ActionsService {
             generateName: `${action.cluster}-kubernanny-`,
             labels: { 'app.kubernetes.io/created-by': 'kubernanny' },
           },
-          spec: { cluster: { name: action.cluster } },
+          spec: { cluster: { name: action.cluster }, ...backupMethod(cluster) },
         });
         done = t('action.done.backup', { cluster: action.cluster });
         break;
+      }
       case 'uncordon':
         await this.kube.mergePatch(`/api/v1/nodes/${enc(action.node)}`, { spec: { unschedulable: false } });
         done = t('action.done.uncordon', { node: action.node });

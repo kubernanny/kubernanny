@@ -53,6 +53,9 @@ rules:
   - apiGroups: [postgresql.cnpg.io]
     resources: [clusters, scheduledbackups]
     verbs: [get, list]
+  - apiGroups: [barmancloud.cnpg.io]
+    resources: [objectstores]
+    verbs: [get, list]
   - apiGroups: [postgresql.cnpg.io]
     resources: [backups]
     verbs: [create]
@@ -487,14 +490,19 @@ spec:
     # Whether the named cluster exists cannot be checked here (a policy sees
     # only the request); CNPG fails a Backup of a missing cluster itself. The
     # CRD defaults `method` to barmanObjectStore before the policy runs, so that
-    # value counts as "not set".
+    # value counts as "not set". The other way is the barman-cloud plugin.
     - expression: >-
         object.spec.?cluster.?name.orValue('') != '' &&
-        object.spec.?method.orValue('barmanObjectStore') == 'barmanObjectStore' &&
         object.spec.?target == optional.none() &&
         object.spec.?online == optional.none() &&
         object.spec.?onlineConfiguration == optional.none() &&
-        object.spec.?pluginConfiguration == optional.none()
+        (
+          (object.spec.?method.orValue('barmanObjectStore') == 'barmanObjectStore' &&
+           object.spec.?pluginConfiguration == optional.none()) ||
+          (object.spec.?method.orValue('') == 'plugin' &&
+           object.spec.?pluginConfiguration.?name.orValue('') == 'barman-cloud.cloudnative-pg.io' &&
+           object.spec.?pluginConfiguration.?parameters == optional.none())
+        )
       message: the Kubernanny agent may only create a plain Backup naming a cluster
       reason: Forbidden
 ---

@@ -76,6 +76,16 @@ describe('admission policy for the agent (security review M4)', () => {
     }
   });
 
+  it('allows a CNPG backup the plain way or with the barman-cloud plugin, without parameters', () => {
+    const cnpg = JSON.stringify(policies.find((p) => p.metadata.name === 'kubernanny-cnpg-backups'));
+    expect(cnpg).toContain("object.spec.?method.orValue('barmanObjectStore') == 'barmanObjectStore'");
+    expect(cnpg).toContain("object.spec.?pluginConfiguration.?name.orValue('') == 'barman-cloud.cloudnative-pg.io'");
+    expect(cnpg).toContain('object.spec.?pluginConfiguration.?parameters == optional.none()');
+    for (const field of ['target', 'online', 'onlineConfiguration']) {
+      expect(cnpg).toContain(`object.spec.?${field} == optional.none()`);
+    }
+  });
+
   it('keeps the opt-in policies and branches out of install.yaml and renders them only on opt-in', () => {
     const names = policies.map((p) => p.metadata.name);
     expect(names).not.toContain('kubernanny-pvcs');

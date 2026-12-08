@@ -317,6 +317,15 @@ describe('restore check: a run', () => {
     expect(api.leftovers()).toEqual([]);
   });
 
+  it("compares with the plugin's own record of the last backup, the Cluster's status stops with it", async () => {
+    const api = new FakeApi();
+    api.objects.set('/apis/barmancloud.cnpg.io/v1/namespaces/shop/objectstores/store', {
+      metadata: { name: 'store', namespace: 'shop' },
+      status: { serverRecoveryWindow: { 'shop-db-v2': { lastSuccessfulBackupTime: '2026-12-02T02:00:00Z' } } },
+    });
+    expect((await run(api)).sourceLastBackup).toBe('2026-12-02T02:00:00Z');
+  });
+
   it('writes only into the sandbox and never touches the source', async () => {
     const api = new FakeApi();
     await run(api);

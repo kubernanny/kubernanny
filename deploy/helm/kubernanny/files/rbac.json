@@ -46,6 +46,16 @@
           "get",
           "list"
         ]
+      },
+      {
+        "group": "barmancloud.cnpg.io",
+        "resources": [
+          "objectstores"
+        ],
+        "verbs": [
+          "get",
+          "list"
+        ]
       }
     ],
     "etcd": [

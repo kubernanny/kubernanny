@@ -6,7 +6,7 @@ export interface CnpgCluster {
   spec?: {
     instances?: number;
     backup?: { barmanObjectStore?: { destinationPath?: string } } | null;
-    plugins?: { name: string }[];
+    plugins?: { name: string; enabled?: boolean; parameters?: Record<string, string> }[];
   };
   status?: {
     phase?: string;
@@ -17,6 +17,17 @@ export interface CnpgCluster {
     lastFailedBackup?: string;
     conditions?: Condition[];
   };
+  /** Where the barman-cloud plugin puts the backups; added by `withObjectStores`, not a field of CNPG. */
+  backupDestination?: string;
+}
+
+/** The barman-cloud plugin's object store: location, and per server (cluster) when it last backed up. */
+export interface CnpgObjectStore {
+  metadata: ObjectMeta;
+  spec?: { configuration?: { destinationPath?: string } };
+  status?: {
+    serverRecoveryWindow?: Record<string, { lastSuccessfulBackupTime?: string; lastFailedBackupTime?: string }>;
+  };
 }
 
 export interface CnpgOptions {
@@ -26,8 +37,61 @@ export interface CnpgOptions {
 
 const HEALTHY_PHASE = 'Cluster in healthy state';
 
+/** The plugin that backs up to an ObjectStore. CNPG has it next to `spec.backup` until 1.31, from 1.32 only the plugin. */
+export const BARMAN_PLUGIN = 'barman-cloud.cloudnative-pg.io';
+
+function barmanPlugin(cluster: CnpgCluster) {
+  return cluster.spec?.plugins?.find((p) => p.name === BARMAN_PLUGIN && p.enabled !== false);
+}
+
 export function hasBackup(cluster: CnpgCluster): boolean {
-  return Boolean(cluster.spec?.backup) || Boolean(cluster.spec?.plugins?.some((p) => p.name.includes('barman')));
+  return (
+    Boolean(cluster.spec?.backup) ||
+    Boolean(cluster.spec?.plugins?.some((p) => p.name.includes('barman') && p.enabled !== false))
+  );
+}
+
+/** What a `Backup` of this cluster has to say about the method: nothing for CNPG's own (the default), or the plugin. */
+export function backupMethod(
+  cluster: CnpgCluster,
+): { method: 'plugin'; pluginConfiguration: { name: string } } | Record<string, never> {
+  return barmanPlugin(cluster) && !cluster.spec?.backup?.barmanObjectStore
+    ? { method: 'plugin', pluginConfiguration: { name: BARMAN_PLUGIN } }
+    : {};
+}
+
+function newest(a: string | undefined, b: string | undefined): string | undefined {
+  const [x, y] = [Date.parse(a ?? ''), Date.parse(b ?? '')];
+  return Number.isFinite(y) && !(x >= y) ? b : a;
+}
+
+/**
+ * A backup of the barman-cloud plugin is recorded in its ObjectStore, and the
+ * Cluster's own `lastSuccessfulBackup` stays where it was before the plugin.
+ * Returns the clusters with the newer of the two, so everything that reads the
+ * last backup works for both ways. Clusters without the plugin are unchanged,
+ * and so is everything when the stores could not be read (null).
+ */
+export function withObjectStores(clusters: CnpgCluster[], stores: CnpgObjectStore[] | null): CnpgCluster[] {
+  const key = (ns: string | undefined, name: string) => `${ns ?? 'default'}/${name}`;
+  const byName = new Map((stores ?? []).map((s) => [key(s.metadata.namespace, s.metadata.name), s]));
+  return clusters.map((c) => {
+    const parameters = barmanPlugin(c)?.parameters;
+    const store = byName.get(key(c.metadata.namespace, parameters?.barmanObjectName ?? ''));
+    if (!store) {
+      return c;
+    }
+    const window = store.status?.serverRecoveryWindow?.[parameters?.serverName || c.metadata.name];
+    return {
+      ...c,
+      backupDestination: store.spec?.configuration?.destinationPath,
+      status: {
+        ...c.status,
+        lastSuccessfulBackup: newest(c.status?.lastSuccessfulBackup, window?.lastSuccessfulBackupTime),
+        lastFailedBackup: newest(c.status?.lastFailedBackup, window?.lastFailedBackupTime),
+      },
+    };
+  });
 }
 
 export function evaluateCnpg(clusters: CnpgCluster[], now: Date, opts: CnpgOptions): Issue[] {
@@ -107,20 +171,21 @@ export function evaluateCnpg(clusters: CnpgCluster[], now: Date, opts: CnpgOptio
         actions: [backupAction],
       });
     } else if (
-      condition(c.status?.conditions, 'LastBackupSucceeded')?.status === 'False' &&
       Number.isFinite(lastFailed) &&
-      lastFailed > lastOk
+      lastFailed > lastOk &&
+      // The condition is CNPG's own; a failed run of the plugin is only in its ObjectStore.
+      (barmanPlugin(c) || condition(c.status?.conditions, 'LastBackupSucceeded')?.status === 'False')
     ) {
       // The newest run failed while the last good one is still young: the
       // same warning Longhorn and etcd get, before the age limit is reached.
-      const failed = condition(c.status?.conditions, 'LastBackupSucceeded')!;
+      const failed = condition(c.status?.conditions, 'LastBackupSucceeded');
       issues.push({
         id: `${base}/backup`,
         check: 'cnpg',
         severity: 'warning',
         title: t('cnpg.backupFailed.title', { cluster: `${ns}/${name}` }),
         cause: rawOr(
-          failed.message,
+          failed?.status === 'False' ? failed.message : undefined,
           t('cnpg.oldBackup.failing', { at: c.status?.lastFailedBackup?.slice(0, 16).replace('T', ' ') ?? '' }),
         ),
         actions: [backupAction],

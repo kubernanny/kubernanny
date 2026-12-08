@@ -1,3 +1,4 @@
+import { BARMAN_PLUGIN } from '../checks/cnpg.check';
 import { cpuMilli, parseQuantity } from '../inventory/inventory';
 import { KubeClient, KubeError } from '../kube/kube-client';
 import { HINT_DAYS } from '../modules/kubernetes-support/evaluate';
@@ -358,9 +359,28 @@ const W: WorkloadSpec[] = [
  * The CPU limits add up to more than rke2-node-5 has (throttled, not killed), and
  * shop-api-pg runs against its limit of one core (standard-alerts/cpu-throttled).
  */
-const CNPG = [
+const CNPG: {
+  ns: string;
+  name: string;
+  instances: number;
+  ready: number;
+  backupHoursAgo: number;
+  archiving: boolean;
+  cpuLimit: string;
+  /** Backs up with the barman-cloud plugin instead of CNPG's own S3 support. */
+  plugin?: boolean;
+}[] = [
   { ns: 'default', name: 'shop-api-pg', instances: 2, ready: 2, backupHoursAgo: 31, archiving: true, cpuLimit: '1' },
-  { ns: 'infisical', name: 'infisical-pg', instances: 2, ready: 2, backupHoursAgo: 9, archiving: true, cpuLimit: '2' },
+  {
+    ns: 'infisical',
+    name: 'infisical-pg',
+    instances: 2,
+    ready: 2,
+    backupHoursAgo: 9,
+    archiving: true,
+    cpuLimit: '2',
+    plugin: true,
+  },
   { ns: 'discourse', name: 'discourse-pg', instances: 2, ready: 1, backupHoursAgo: 10, archiving: true, cpuLimit: '2' },
 ];
 
@@ -524,6 +544,7 @@ function buildDemoCluster(now: Date, scenario: DemoScenario = 'broken'): Map<str
       'cert-manager.io',
       'argoproj.io',
       'postgresql.cnpg.io',
+      'barmancloud.cnpg.io',
       'monitoring.coreos.com',
       'upgrade.cattle.io',
       'secrets.infisical.com',
@@ -1339,7 +1360,9 @@ function buildDemoCluster(now: Date, scenario: DemoScenario = 'broken'): Map<str
       spec: {
         instances: c.instances,
         storage: { size: c.ns === 'default' ? '50Gi' : '10Gi' },
-        backup: { barmanObjectStore: { destinationPath: `s3://shop-backups/cnpg/${c.name}` } },
+        ...(c.plugin
+          ? { plugins: [{ name: BARMAN_PLUGIN, isWALArchiver: true, parameters: { barmanObjectName: c.name } }] }
+          : { backup: { barmanObjectStore: { destinationPath: `s3://shop-backups/cnpg/${c.name}` } } }),
       },
       status: {
         pgDataImageInfo: { majorVersion: 17 },
@@ -1347,10 +1370,28 @@ function buildDemoCluster(now: Date, scenario: DemoScenario = 'broken'): Map<str
         instances: c.instances,
         readyInstances: c.ready,
         currentPrimary: `${c.name}-1`,
-        lastSuccessfulBackup: iso(c.backupHoursAgo * H),
+        // With the plugin the Cluster keeps the last backup from before the move; the current one is in the ObjectStore.
+        lastSuccessfulBackup: iso(c.plugin ? 12 * D : c.backupHoursAgo * H),
         conditions: [{ type: 'ContinuousArchiving', status: c.archiving ? 'True' : 'False' }],
       },
     })),
+  );
+  list(
+    '/apis/barmancloud.cnpg.io/v1/objectstores',
+    cnpg
+      .filter((c) => c.plugin)
+      .map((c) => ({
+        metadata: { name: c.name, namespace: c.ns },
+        spec: { configuration: { destinationPath: `s3://shop-backups/cnpg/${c.name}` } },
+        status: {
+          serverRecoveryWindow: {
+            [c.name]: {
+              firstRecoverabilityPoint: iso(14 * D),
+              lastSuccessfulBackupTime: iso(c.backupHoursAgo * H),
+            },
+          },
+        },
+      })),
   );
   // One daily ScheduledBackup per cluster, like the real ones (status as the operator writes it).
   list(

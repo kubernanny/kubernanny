@@ -23,7 +23,7 @@ Two stages per database, each on its own schedule:
 | | Catalog check | Restore |
 |---|---|---|
 | **What** | A short job runs `barman-cloud-backup-list` against your object store | A new CNPG `Cluster` is bootstrapped from your backups in the sandbox namespace, then a job connects to it |
-| **Proves** | the backups are in the store and readable with the credentials a restore would use; how old the newest completed one is; that CNPG's `lastSuccessfulBackup` matches what is really in the store | the base backup and (by default) every archived WAL segment restore; PostgreSQL starts; every database has tables; optionally, how fresh the newest row is |
+| **Proves** | the backups are in the store and readable with the credentials a restore would use; how old the newest completed one is; that CNPG's last successful backup (the Cluster's status, or the source's `ObjectStore` with the plugin) matches what is really in the store | the base backup and (by default) every archived WAL segment restore; PostgreSQL starts; every database has tables; optionally, how fresh the newest row is |
 | **Fails when** | no completed backup, the newest is older than `checks.backupMaxAgeHours` (26 h), or CNPG reports a backup more than an hour newer than anything in the store | the restore does not become ready in time, CNPG gives up, the verify job fails, a database has no tables, or something is left behind after cleanup |
 | **Default interval** | every 24 h | every 168 h (weekly) |
 | **Cost** | seconds, a few MiB | the size of your database, see below |

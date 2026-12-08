@@ -155,9 +155,9 @@ function cnpgRows(
       ageMs,
       state,
       ...(note ? { note } : {}),
-      // The barman-cloud plugin keeps its destination in an ObjectStore resource the agent does not read.
       target:
         targetFromUrl(c.spec?.backup?.barmanObjectStore?.destinationPath) ??
+        targetFromUrl(c.backupDestination) ??
         (c.spec?.plugins?.length ? { type: 'unknown' } : null),
       count: null,
     });

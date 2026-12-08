@@ -210,7 +210,19 @@ k -n $SH create deployment web --image=busybox >/dev/null 2>&1
 expect allow "restart a Deployment" ka -n $SH patch deployment web --type=merge -p '{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-11-26T06:00:00Z"}}}}}'
 expect deny  "change its image" ka -n $SH set image deployment/web busybox=evil
 # ---- cnpg
-expect allow "a CNPG backup" sh -c "printf '{\"apiVersion\":\"postgresql.cnpg.io/v1\",\"kind\":\"Backup\",\"metadata\":{\"generateName\":\"pg-kubernanny-\",\"namespace\":\"$SH\"},\"spec\":{\"cluster\":{\"name\":\"pg\"}}}' | kubectl $AS create -f -"
+# $1 allow|deny, $2 what, $3 more fields of the spec
+cnpg_backup() {
+  printf '{"apiVersion":"postgresql.cnpg.io/v1","kind":"Backup","metadata":{"generateName":"pg-kubernanny-","namespace":"%s"},"spec":{"cluster":{"name":"pg"}%s}}' "$SH" "$3" >"${TMPDIR:-/tmp}/cnpg-backup.json"
+  expect "$1" "$2" ka create -f "${TMPDIR:-/tmp}/cnpg-backup.json"
+}
+BARMAN='"name":"barman-cloud.cloudnative-pg.io"'
+cnpg_backup allow "a CNPG backup" ''
+cnpg_backup allow "a CNPG backup with the barman-cloud plugin" ",\"method\":\"plugin\",\"pluginConfiguration\":{$BARMAN}"
+cnpg_backup deny  "a CNPG backup with another plugin" ',"method":"plugin","pluginConfiguration":{"name":"evil.example"}'
+cnpg_backup deny  "a CNPG backup with plugin parameters" ",\"method\":\"plugin\",\"pluginConfiguration\":{$BARMAN,\"parameters\":{\"barmanObjectName\":\"other\"}}"
+cnpg_backup deny  "a CNPG backup with method plugin and no plugin" ',"method":"plugin"'
+cnpg_backup deny  "a CNPG volume snapshot" ',"method":"volumeSnapshot"'
+cnpg_backup deny  "a CNPG backup from the primary" ',"target":"primary"'
 # ---- configmaps: only with the opt-in config-change-hint (this cluster has it on)
 k -n $SH create configmap app-config --from-literal=a=b >/dev/null 2>&1
 expect allow "get a ConfigMap (opt-in hint on)" ka -n $SH get configmap app-config

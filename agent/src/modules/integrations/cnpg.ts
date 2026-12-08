@@ -1,4 +1,4 @@
-import { CnpgCluster, evaluateCnpg } from '../../checks/cnpg.check';
+import { CnpgCluster, CnpgObjectStore, evaluateCnpg, withObjectStores } from '../../checks/cnpg.check';
 import { ageText } from '../../checks/types';
 import { t } from '../../i18n/text';
 import { cnpgDetails, CnpgScheduledBackup } from '../details';
@@ -19,12 +19,20 @@ export class CnpgIntegration extends Integration {
       resource: 'scheduledbackups',
       why: 'schedule and last and next run of every scheduled backup, for the sheet',
     },
+    {
+      group: 'barmancloud.cnpg.io',
+      resource: 'objectstores',
+      why: 'last backup and destination of clusters that use the barman-cloud plugin',
+    },
   ];
   protected async inspect(ctx: ModuleContext): Promise<ModuleResult> {
-    const [clusters, scheduled] = await Promise.all([
+    const [found, scheduled, stores] = await Promise.all([
       ctx.kube.list<CnpgCluster>('/apis/postgresql.cnpg.io/v1/clusters').then((l) => l ?? []),
       ctx.kube.list<CnpgScheduledBackup>('/apis/postgresql.cnpg.io/v1/scheduledbackups').catch(() => null),
+      // Not there without the plugin, and not readable with a chart older than the agent: both as before the plugin.
+      ctx.kube.list<CnpgObjectStore>('/apis/barmancloud.cnpg.io/v1/objectstores').catch(() => null),
     ]);
+    const clusters = withObjectStores(found, stores);
     ctx.data.cnpgClusters = clusters;
     const issues = evaluateCnpg(clusters, ctx.now, { backupMaxAgeHours: ctx.config.backupMaxAgeHours });
     const instances = clusters.reduce((s, c) => s + (c.spec?.instances ?? 0), 0);

@@ -368,10 +368,10 @@ This follows Argo CD's code (the server's rollback handler and the controller's 
 | `cnpg/<ns>/<cluster>/instances` | warning | fewer ready instances than requested, or phase not healthy | logs |
 | `cnpg/<ns>/<cluster>/archiving` | critical | `ContinuousArchiving=False`: the primary keeps every WAL segment it cannot upload until its volume is full | logs |
 | `cnpg/<ns>/<cluster>/backup` | warning | backup configured but never succeeded, or last success older than 26 h *(config)* | start a backup |
-| `cnpg/<ns>/<cluster>/backup` | warning | the newest backup failed (`LastBackupSucceeded=False`, `lastFailedBackup` after `lastSuccessfulBackup`) while the last success is still within the limit | start a backup |
+| `cnpg/<ns>/<cluster>/backup` | warning | the newest backup failed (`LastBackupSucceeded=False`, `lastFailedBackup` after `lastSuccessfulBackup`) while the last success is still within the limit; with the plugin, a failed run newer than the last success | start a backup |
 | `cnpg/<ns>/<cluster>/backup` | critical | older than twice that | start a backup |
 
-Backup checks only run for clusters with `spec.backup` or a Barman plugin. Stats: clusters, instances ready, oldest last backup, per cluster ready instances and primary.
+Backup checks only run for clusters with `spec.backup` or a Barman plugin. Both ways work, per cluster: with CNPG's own S3 support (`barmanObjectStore`, removed in 1.32) the last backup is in the Cluster's status, with the barman-cloud plugin in `status.serverRecoveryWindow` of its `ObjectStore`; the newer one counts, so a cluster that moved to the plugin keeps its history. "Start a backup" uses the method of the cluster. Stats: clusters, instances ready, oldest last backup, per cluster ready instances and primary.
 
 ### Prometheus (`prometheus`)
 

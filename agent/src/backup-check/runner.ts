@@ -1,3 +1,4 @@
+import { BARMAN_PLUGIN, type CnpgObjectStore, withObjectStores } from '../checks/cnpg.check';
 import type { KubeClient } from '../kube/kube-client';
 import { KubeError } from '../kube/kube-client';
 import { catalogJob, catalogName, catalogStore, judgeCatalog, parseCatalog } from './catalog';
@@ -64,6 +65,24 @@ async function getOrNull<T>(kube: RestoreKube, path: string): Promise<T | null> 
     }
     throw e;
   }
+}
+
+/** The source's last backup: in its status, or with the barman-cloud plugin in its ObjectStore, whichever is newer. */
+async function lastBackupOf(
+  kube: RestoreKube,
+  target: { namespace: string },
+  source: CnpgClusterLike | null,
+): Promise<string | undefined> {
+  const store = source?.spec?.plugins?.find((p) => p.name === BARMAN_PLUGIN)?.parameters?.barmanObjectName;
+  if (!source || !store) {
+    return source?.status?.lastSuccessfulBackup;
+  }
+  // Only for comparison: without it (or without the permission) the check goes on with what the Cluster says.
+  const found = await getOrNull<CnpgObjectStore>(
+    kube,
+    `/apis/barmancloud.cnpg.io/v1/namespaces/${enc(target.namespace)}/objectstores/${enc(store)}`,
+  ).catch(() => null);
+  return withObjectStores([source], found && [found])[0]!.status?.lastSuccessfulBackup;
 }
 
 async function deleteIfThere(kube: RestoreKube, path: string): Promise<void> {
@@ -202,7 +221,7 @@ export async function runRestoreCheck(
       kube,
       `${CNPG}/namespaces/${enc(target.namespace)}/clusters/${enc(target.cluster)}`,
     );
-    result.sourceLastBackup = source?.status?.lastSuccessfulBackup;
+    result.sourceLastBackup = await lastBackupOf(kube, target, source);
     const refused = refuseTarget(target, opts.sandbox, source);
     if (refused) {
       result.stage = 'refused';
@@ -363,7 +382,7 @@ export async function runCatalogCheck(
       kube,
       `${CNPG}/namespaces/${enc(target.namespace)}/clusters/${enc(target.cluster)}`,
     );
-    result.sourceLastBackup = source?.status?.lastSuccessfulBackup;
+    result.sourceLastBackup = await lastBackupOf(kube, target, source);
     const refused = refuseTarget(target, opts.sandbox, source);
     if (refused) {
       result.stage = 'refused';
