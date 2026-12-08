@@ -45,6 +45,7 @@ export const NAV: { title: string; items: { file: string; label?: string }[] }[]
       { file: 'IN-CLUSTER.md', label: 'What runs in your cluster' },
       { file: 'PERMISSIONS.md', label: 'Permissions' },
       { file: 'CONFIGURATION.md' },
+      { file: 'GITOPS.md' },
       { file: 'RELAY.md', label: 'Remote access (relay)' },
     ],
   },

@@ -44,6 +44,7 @@
         { "type": "generic", "path": "agent/src/version.ts" },
         { "type": "generic", "path": "app/src/app/core/version.ts" },
         { "type": "generic", "path": "README.md" },
+        { "type": "generic", "path": "docs/GITOPS.md" },
         { "type": "generic", "path": "website/src/app/landing/install.component.ts" },
         { "type": "json", "path": "agent/package.json", "jsonpath": "$.version" },
         { "type": "json", "path": "relay/package.json", "jsonpath": "$.version" }

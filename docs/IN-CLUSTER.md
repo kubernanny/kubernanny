@@ -143,8 +143,10 @@ Everything not locked in the Helm values can also be switched in the app (cluste
 ## Updating and removing
 
 ```sh
-helm upgrade kubernanny oci://ghcr.io/kubernanny/charts/kubernanny -n kubernanny --reuse-values
+helm upgrade kubernanny oci://ghcr.io/kubernanny/charts/kubernanny -n kubernanny --reset-then-reuse-values
 helm uninstall kubernanny -n kubernanny && kubectl delete namespace kubernanny
 ```
+
+`--reset-then-reuse-values` (Helm 3.14+) keeps your values and takes the new defaults; with `--reuse-values` values that a release adds would be missing. With Argo CD or Flux: [GITOPS.md](GITOPS.md).
 
 Images and the chart are signed (Sigstore, keyless, by the release workflow) and carry an SBOM and build provenance; how to verify: [SECURITY.md](SECURITY.md#supply-chain).

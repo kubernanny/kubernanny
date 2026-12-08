@@ -23,6 +23,7 @@ What Kubernanny is and how to install it: the [README](../README.md). These page
 | [IN-CLUSTER.md](IN-CLUSTER.md) | Everything it runs in your cluster: processes, ports, connections in and out, stored data, how to verify |
 | [PERMISSIONS.md](PERMISSIONS.md) | Every permission (generated from the code), why, and which switch removes what |
 | [CONFIGURATION.md](CONFIGURATION.md) | Helm values and environment variables |
+| [GITOPS.md](GITOPS.md) | The published chart in your GitOps repository: with a small chart of your own, Argo CD or Flux |
 | [RELAY.md](RELAY.md) | Remote access without a VPN: the public relay, running your own, limits |
 
 ## Review it

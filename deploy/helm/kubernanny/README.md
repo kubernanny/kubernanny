@@ -11,6 +11,8 @@ Upgrades roll without downtime: the new pod gets traffic once its first check ru
 
 Every value: [docs/CONFIGURATION.md](../../../docs/CONFIGURATION.md). Threat model: [docs/SECURITY.md](../../../docs/SECURITY.md).
 
+With Argo CD or Flux, use the published chart and keep only your values in Git, no copy of the templates: [docs/GITOPS.md](../../../docs/GITOPS.md).
+
 Common setups:
 
 ```yaml

@@ -4,12 +4,12 @@ Kubernanny needs no configuration to run: install it, read the log, scan the cod
 
 ## Helm values
 
-Chart: `deploy/helm/kubernanny` (OCI: `oci://ghcr.io/kubernanny/charts/kubernanny`).
+Chart: `oci://ghcr.io/kubernanny/charts/kubernanny` (source: `deploy/helm/kubernanny`). Set only what differs from the defaults; how to keep that in Git, with Argo CD or Flux: [GITOPS.md](GITOPS.md).
 
 | Value | Default | Effect |
 |---|---|---|
 | `clusterName` | `homelab` | Shown in the app and every notification |
-| `image.repository` / `image.tag` | `ghcr.io/kubernanny/agent` / appVersion | |
+| `image.repository` / `image.tag` | `ghcr.io/kubernanny/agent` / appVersion | Leave the tag alone: the permissions in the chart belong to that version |
 | `publicUrl` | `""` | Address the app uses, for pairing links. Defaults to `https://<ingress.host>` when the ingress is on |
 | `notifications.ntfyUrl` | `""` | ntfy topic URL |
 | `notifications.webhookUrl` | `""` | Discord, Slack, Gotify or any JSON endpoint |
