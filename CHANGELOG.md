@@ -2,6 +2,13 @@
 
 Agent, chart and relay. The apps in the App Store and on Google Play have their own release notes (`fastlane/release-notes/`).
 
+## [0.8.0](https://github.com/kubernanny/kubernanny/compare/v0.7.0...v0.8.0) (2026-12-08)
+
+
+### Added
+
+* **agent:** read and start CNPG backups of the barman-cloud plugin ([0d31113](https://github.com/kubernanny/kubernanny/commit/0d31113f9a7bed147395f3d9121e2b3bd5b3d3f7))
+
 ## [0.7.0](https://github.com/kubernanny/kubernanny/compare/v0.6.1...v0.7.0) (2026-12-07)
 
 
