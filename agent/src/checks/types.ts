@@ -50,6 +50,12 @@ export type IssueAction =
   | { type: 'longhorn-backup'; namespace: string; volume: string; label: string }
   | { type: 'velero-backup'; namespace: string; schedule: string }
   | { type: 'argocd-terminate-op'; namespace: string; app: string }
+  /**
+   * Delete the StatefulSet without its pods (`--cascade=orphan`) and sync the
+   * Argo CD app that manages it, which creates it anew from Git: for a change
+   * Kubernetes refuses on an existing StatefulSet (volumeClaimTemplates, selector).
+   */
+  | { type: 'statefulset-recreate'; namespace: string; name: string; app: { namespace: string; name: string } }
   /** `from` and `to` are quantities ("8Gi" -> "10Gi"); `template`: the StatefulSet whose volumeClaimTemplates made the claim. */
   | { type: 'pvc-expand'; namespace: string; name: string; from: string; to: string; template?: string };
 
@@ -132,6 +138,7 @@ export const OPT_IN_ACTIONS: readonly ActionType[] = [
   'force-delete-terminating',
   'argocd-terminate-op',
   'pvc-expand',
+  'statefulset-recreate',
   'config-change-hint',
   'argocd-sync-prune',
   'argocd-sync-replace',

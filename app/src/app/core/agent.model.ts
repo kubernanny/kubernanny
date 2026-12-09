@@ -65,6 +65,13 @@ export type IssueAction =
   | { type: 'longhorn-backup'; namespace: string; volume: string; label: string }
   | { type: 'velero-backup'; namespace: string; schedule: string }
   | { type: 'argocd-terminate-op'; namespace: string; app: string }
+  /** Delete the StatefulSet without its pods and sync the Argo CD app that creates it anew. */
+  | {
+      type: 'statefulset-recreate';
+      namespace: string;
+      name: string;
+      app: { namespace: string; name: string };
+    }
   | {
       type: 'pvc-expand';
       namespace: string;

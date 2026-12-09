@@ -580,6 +580,11 @@ export const de = {
     'Ein fast volles Volume um ein Viertel vergrößern, wenn die StorageClass das erlaubt.',
   'action.pvc-expand.effect':
     'Darf die angeforderte Größe des betroffenen PVC erhöhen (höchstens um die Hälfte). Nur mit actions.enabled im Helm-Chart.',
+  'action.statefulset-recreate.label': 'StatefulSet neu anlegen',
+  'action.statefulset-recreate.description':
+    'Wenn Kubernetes eine Änderung an einem StatefulSet ablehnt (etwa an volumeClaimTemplates), es ohne seine Pods löschen und die Argo-CD-App syncen, die es neu anlegt.',
+  'action.statefulset-recreate.effect':
+    'Darf ein StatefulSet, das Argo CD verwaltet, mit propagationPolicy Orphan löschen: Pods und Volumes bleiben, danach ein Sync der App. Nur mit actions.enabled im Helm-Chart.',
   'action.done.sync': (p: { app: string }) => `Sync von ${p.app} gestartet.`,
   'action.done.syncWith': (p: { app: string; options: string }) => `Sync von ${p.app} gestartet (${p.options}).`,
   'action.done.refresh': (p: { app: string }) => `Hard Refresh von ${p.app} angefordert.`,
@@ -598,6 +603,10 @@ export const de = {
   'action.done.longhornBackup': (p: { volume: string }) => `Backup von ${p.volume} gestartet.`,
   'action.done.veleroBackup': (p: { schedule: string }) => `Backup aus ${p.schedule} gestartet.`,
   'action.done.terminateOp': (p: { app: string }) => `Sync von ${p.app} wird abgebrochen.`,
+  'action.done.recreate': (p: { target: string; app: string }) =>
+    `${p.target} gelöscht, die Pods laufen weiter. Sync von ${p.app} gestartet: Argo CD legt es neu an.`,
+  'action.done.recreatePending': (p: { target: string; app: string }) =>
+    `${p.target} wird gelöscht, die Pods laufen weiter. Starte gleich einen Sync von ${p.app}, dann legt Argo CD es neu an.`,
   'action.done.pvcExpand': (p: { pvc: string; size: string }) => `${p.pvc} wird auf ${p.size} vergrößert.`,
 
   // ---------- API errors (the `message` next to a stable `code`) ----------
@@ -610,6 +619,10 @@ export const de = {
     `Der Zeitplan ${p.schedule} nutzt ${p.fields}. Solche Backups startet Kubernanny nicht: die Admission-Policy kann sie nicht mit dem Zeitplan vergleichen. Starte es mit velero backup create --from-schedule.`,
   'error.jobPrivileged': (p: { job: string; what: string }) =>
     `${p.job} braucht ${p.what}. Solche Jobs legt Kubernanny nicht an. Starte ihn mit kubectl create job.`,
+  'error.recreateNotManaged': (p: { target: string; app: string }) =>
+    `${p.target} gehört nicht (mehr) zur Argo-CD-App ${p.app}. Der Agent löscht es nicht.`,
+  'error.recreateRetention': (p: { target: string }) =>
+    `${p.target} löscht beim Löschen seine Volumes (persistentVolumeClaimRetentionPolicy whenDeleted: Delete). Der Agent löscht es deshalb nicht.`,
   'error.targetChanged': 'Das Objekt hat sich inzwischen geändert. Lade neu und sieh es dir noch einmal an.',
   'error.pruneChanged':
     'Argo CD würde inzwischen andere Ressourcen löschen als die bestätigten. Lade neu und sieh dir die Liste noch einmal an.',

@@ -14,7 +14,7 @@
  *   help there; a replace writes the object exactly as Git has it. A field
  *   that cannot change after creation ("field is immutable") refuses a
  *   replace as well, so neither is offered for it: the object has to be
- *   deleted and created again.
+ *   deleted and created again (for a StatefulSet: `statefulset-recreate`).
  */
 import type { SyncFailureKind, SyncOffer, SyncResource } from './types';
 
@@ -58,7 +58,8 @@ export function patchFailureKind(message: string | undefined): SyncFailureKind |
   if (!message) {
     return undefined;
   }
-  if (/field is immutable/i.test(message)) {
+  // A StatefulSet's spec outside a few fields cannot change either: a replace is refused the same way.
+  if (/field is immutable|updates to statefulset spec for fields other than/i.test(message)) {
     return 'immutable';
   }
   if (/Duplicate value/.test(message)) {

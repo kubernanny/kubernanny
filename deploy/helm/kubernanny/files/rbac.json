@@ -585,6 +585,31 @@
         }
       ]
     },
+    "statefulset-recreate": {
+      "modules": [
+        "argocd"
+      ],
+      "rules": [
+        {
+          "group": "apps",
+          "resources": [
+            "statefulsets"
+          ],
+          "verbs": [
+            "delete"
+          ]
+        },
+        {
+          "group": "argoproj.io",
+          "resources": [
+            "applications"
+          ],
+          "verbs": [
+            "patch"
+          ]
+        }
+      ]
+    },
     "uncordon": {
       "modules": [
         "nodes"
@@ -644,7 +669,8 @@
     "force-delete-terminating",
     "longhorn-backup",
     "velero-backup",
-    "pvc-expand"
+    "pvc-expand",
+    "statefulset-recreate"
   ],
   "knownModules": [
     "alertmanager",
@@ -760,6 +786,7 @@
     "pvc-expand",
     "reconcile-now",
     "restart",
+    "statefulset-recreate",
     "uncordon",
     "velero-backup"
   ],
@@ -771,6 +798,7 @@
     "config-change-hint",
     "force-delete-terminating",
     "job-rerun",
-    "pvc-expand"
+    "pvc-expand",
+    "statefulset-recreate"
   ]
 }

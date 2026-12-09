@@ -198,6 +198,9 @@ export const en: Dictionary = {
       'Grow PVC {{target}} from {{from}} to {{to}}? A volume cannot be shrunk afterwards.',
     expandConfirmTemplate:
       "Grow PVC {{target}} from {{from}} to {{to}}? A volume cannot be shrunk afterwards. StatefulSet {{template}}'s volumeClaimTemplates keep the old size: change them wherever you manage them.",
+    recreate: 'Recreate StatefulSet',
+    recreateConfirm:
+      'Kubernetes does not allow this change to StatefulSet {{target}}. Delete it without its pods (kubectl delete --cascade=orphan) and sync {{app}}? Argo CD creates it anew, and it takes over the running pods and their volumes. Existing volumes keep their size and StorageClass.',
   },
   overview: {
     showWarnings: 'Show all {{n}} warnings',

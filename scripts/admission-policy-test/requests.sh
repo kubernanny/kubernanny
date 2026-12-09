@@ -209,6 +209,29 @@ reset web; reset shop
 k -n $SH create deployment web --image=busybox >/dev/null 2>&1
 expect allow "restart a Deployment" ka -n $SH patch deployment web --type=merge -p '{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-11-26T06:00:00Z"}}}}}'
 expect deny  "change its image" ka -n $SH set image deployment/web busybox=evil
+# ---- statefulset-recreate: only an orphaning delete of a StatefulSet Argo CD tracks, whose claims stay
+sts() { # name annotations labels retention
+  k apply -f - >/dev/null <<Y
+{"apiVersion":"apps/v1","kind":"StatefulSet","metadata":{"name":"$1","namespace":"$SH","annotations":{$2},"labels":{$3}},
+ "spec":{"serviceName":"$1","selector":{"matchLabels":{"app":"$1"}},$4"template":{"metadata":{"labels":{"app":"$1"}},"spec":{"containers":[{"name":"c","image":"busybox"}]}}}}
+Y
+}
+TRACK='"argocd.argoproj.io/tracking-id":"loki:apps/StatefulSet:x/y"'
+sts tracked "$TRACK" '' ''
+sts labelled '' '"app.kubernetes.io/instance":"loki"' ''
+sts untracked '' '' ''
+sts claims "$TRACK" '' '"persistentVolumeClaimRetentionPolicy":{"whenDeleted":"Delete"},'
+expect deny  "change a StatefulSet's volumeClaimTemplates" ka -n $SH patch statefulset tracked --type=merge -p '{"spec":{"volumeClaimTemplates":[{"metadata":{"name":"d"},"spec":{"accessModes":["ReadWriteOnce"],"resources":{"requests":{"storage":"1Gi"}}}}]}}'
+expect deny  "delete a tracked StatefulSet with its pods" ka -n $SH delete statefulset tracked --wait=false
+if [ "${SYNC_OPTIONS_LOCKED:-0}" = 1 ]; then
+  # Rendered without actions.enabled: [statefulset-recreate].
+  expect deny  "orphan a tracked StatefulSet while statefulset-recreate is not enabled" ka -n $SH delete statefulset tracked --cascade=orphan --wait=false
+else
+  expect deny  "orphan an untracked StatefulSet" ka -n $SH delete statefulset untracked --cascade=orphan --wait=false
+  expect deny  "orphan a StatefulSet whose claims go with it" ka -n $SH delete statefulset claims --cascade=orphan --wait=false
+  expect allow "orphan a StatefulSet labelled by Argo CD" ka -n $SH delete statefulset labelled --cascade=orphan --wait=false
+  expect allow "orphan a tracked StatefulSet" ka -n $SH delete statefulset tracked --cascade=orphan --wait=false
+fi
 # ---- cnpg
 # $1 allow|deny, $2 what, $3 more fields of the spec
 cnpg_backup() {

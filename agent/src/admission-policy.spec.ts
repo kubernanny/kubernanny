@@ -210,6 +210,7 @@ describe('chart hardening (security review H3, M1, M2, LOW)', () => {
       'pvc-expand',
       'reconcile-now',
       'restart',
+      'statefulset-recreate',
       'uncordon',
       'velero-backup',
     ]);

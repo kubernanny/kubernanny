@@ -159,6 +159,7 @@ describe('declared reads of the modules', () => {
       'pvc-expand',
       'reconcile-now',
       'restart',
+      'statefulset-recreate',
       'uncordon',
       'velero-backup',
     ]);
@@ -176,6 +177,7 @@ describe('declared reads of the modules', () => {
       'force-delete-terminating',
       'job-rerun',
       'pvc-expand',
+      'statefulset-recreate',
     ]);
     // The restart itself reads nothing beyond the inventory: ConfigMaps only with the opt-in hint.
     expect(generated.actions['restart']!.rules.flatMap((r) => r.resources)).toEqual([
@@ -196,6 +198,13 @@ describe('declared reads of the modules', () => {
       'infisical',
     ]);
     expect(generated.actions['pvc-expand']!.modules).toEqual(['volumes']);
+    expect(generated.actions['statefulset-recreate']).toEqual({
+      modules: ['argocd'],
+      rules: [
+        { group: 'apps', resources: ['statefulsets'], verbs: ['delete'] },
+        { group: 'argoproj.io', resources: ['applications'], verbs: ['patch'] },
+      ],
+    });
     expect(generated.actions['longhorn-backup']!.modules).toEqual(['longhorn']);
     expect(generated.actions['velero-backup']!.modules).toEqual(['velero']);
     expect(generated.actions['job-rerun']!.modules).toEqual(['pods']);

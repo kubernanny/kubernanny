@@ -383,6 +383,14 @@ function buttonBase(action: IssueAction, index: number, tr: Translator): ButtonB
         icon: 'stop-circle-outline',
         confirm: tr.t('actions.terminateConfirm', { app: action.app }),
       };
+    case 'statefulset-recreate':
+      return {
+        type: action.type,
+        index,
+        label: tr.t('actions.recreate'),
+        icon: 'refresh-circle-outline',
+        confirm: tr.t('actions.recreateConfirm', { target, app: action.app.name }),
+      };
     case 'pvc-expand':
       return {
         type: action.type,

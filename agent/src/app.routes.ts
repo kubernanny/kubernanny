@@ -39,6 +39,7 @@ const RUNNABLE: IssueActionType[] = [
   'cleanup-pods',
   'force-delete-terminating',
   'pvc-expand',
+  'statefulset-recreate',
 ];
 
 /** The sync options of a request body, strictly: anything else in it is refused, not ignored. */

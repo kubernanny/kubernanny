@@ -25,7 +25,9 @@ ServiceAccount may only
     (job-delete);
   - opt-in only: create a Job owned by a CronJob or labelled as a rerun
     (job-rerun), end a running Argo CD operation (argocd-terminate-op), raise
-    a PVC's storage request by at most half (pvc-expand).
+    a PVC's storage request by at most half (pvc-expand), delete a StatefulSet
+    Argo CD tracks with propagationPolicy Orphan, its pods and claims staying,
+    for the sync that creates it anew (statefulset-recreate).
 Everything else from the agent on these resources (other fields, create,
 delete) is denied. Other users and controllers are not matched at all.
 
@@ -41,8 +43,11 @@ nothing is rendered and the chart notes say so.
   "deployments" (list "replicas" "selector" "strategy" "minReadySeconds" "revisionHistoryLimit" "progressDeadlineSeconds" "paused")
   "statefulsets" (list "replicas" "selector" "serviceName" "podManagementPolicy" "updateStrategy" "revisionHistoryLimit" "minReadySeconds" "volumeClaimTemplates" "persistentVolumeClaimRetentionPolicy" "ordinals")
   "daemonsets" (list "selector" "updateStrategy" "minReadySeconds" "revisionHistoryLimit") }}
+{{- $recreate := has "statefulset-recreate" $writes }}
 {{- if has "restart" $writes }}
 {{- range $resource, $fields := $workloads }}
+{{- /* statefulset-recreate's DELETE is held by its own policy below. */ -}}
+{{- $delete := and $recreate (eq $resource "statefulsets") }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -61,6 +66,10 @@ spec:
   matchConditions:
     - name: only-the-agent
       expression: request.userInfo.username == {{ $agent | quote }}
+{{- if $delete }}
+    - name: not-a-delete
+      expression: request.operation != 'DELETE'
+{{- end }}
   variables:
     - name: restartedAt
       expression: "'kubectl.kubernetes.io/restartedAt'"
@@ -105,7 +114,7 @@ spec:
 {{- $terminate := has "argocd-terminate-op" $writes }}
 {{- $prune := has "argocd-sync-prune" $writes }}
 {{- $replace := has "argocd-sync-replace" $writes }}
-{{- if or (has "argocd-sync" $writes) (has "argocd-refresh" $writes) $rollback $terminate }}
+{{- if or (has "argocd-sync" $writes) (has "argocd-refresh" $writes) $rollback $terminate $recreate }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -751,6 +760,55 @@ metadata:
     {{- include "kubernanny.labels" . | nindent 4 }}
 spec:
   policyName: {{ $prefix }}-velero-backups
+  validationActions: [Deny]
+{{- end }}
+{{- if $recreate }}
+---
+# statefulset-recreate: `kubectl delete statefulset --cascade=orphan` of one Argo CD tracks, so the
+# sync that follows creates it anew and the new one takes over the running pods. Never a delete that
+# takes the pods along, nor one of a StatefulSet whose claims would go with it.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $prefix }}-statefulset-recreate
+  labels:
+    {{- include "kubernanny.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [statefulsets]
+  matchConditions:
+    - name: only-the-agent
+      expression: request.userInfo.username == {{ $agent | quote }}
+    - name: delete-only
+      expression: request.operation == 'DELETE'
+  validations:
+    - expression: >-
+        has(request.options) && request.options.?propagationPolicy == optional.of('Orphan')
+      message: the Kubernanny agent may only delete a StatefulSet without its pods (propagationPolicy Orphan)
+      reason: Forbidden
+    - expression: >-
+        'argocd.argoproj.io/tracking-id' in oldObject.metadata.?annotations.orValue({}) ||
+        'app.kubernetes.io/instance' in oldObject.metadata.?labels.orValue({})
+      message: the Kubernanny agent may only delete a StatefulSet Argo CD manages
+      reason: Forbidden
+    - expression: >-
+        oldObject.spec.?persistentVolumeClaimRetentionPolicy.?whenDeleted.orValue('Retain') != 'Delete'
+      message: the Kubernanny agent may not delete a StatefulSet whose volume claims go with it
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $prefix }}-statefulset-recreate
+  labels:
+    {{- include "kubernanny.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $prefix }}-statefulset-recreate
   validationActions: [Deny]
 {{- end }}
 {{- if has "pvc-expand" $writes }}

@@ -127,6 +127,49 @@ function restartTargets(app: ArgoApplication, broken: AppResource[], inv: Invent
   return out.slice(0, 3);
 }
 
+/**
+ * Kubernetes refuses a change to a StatefulSet's spec outside the pod
+ * template, `replicas`, `updateStrategy` and a few more (volumeClaimTemplates,
+ * selector, serviceName, podManagementPolicy): "updates to statefulset spec
+ * for fields other than ... are forbidden", for a patch and a replace alike.
+ * Argo CD then cannot sync the app, and from Argo CD 2.10 on, with server-side
+ * diff, not even compare it. The fix is to delete the StatefulSet without its
+ * pods (`--cascade=orphan`) and sync: Argo CD creates it anew from Git and the
+ * new one takes over the running pods and their volumes.
+ *
+ * The name comes from Argo CD's message, the namespace from the app's
+ * `status.resources`; both are written by whoever may edit the Application,
+ * so the StatefulSet must be listed there in the app's destination namespace
+ * (as for restarts), and the agent checks again when it runs.
+ */
+export function recreateTarget(app: ArgoApplication, message: string | undefined): IssueAction | undefined {
+  if (!message || !/updates to statefulset spec for fields other than/i.test(message)) {
+    return undefined;
+  }
+  const names = new Set(
+    [...message.matchAll(/StatefulSet(?:\.apps)? "([a-z0-9.-]+)" is invalid|StatefulSet\/([a-z0-9.-]+)/g)].map(
+      (m) => m[1] ?? m[2],
+    ),
+  );
+  const destination = app.spec?.destination?.namespace;
+  if (names.size !== 1 || !destination) {
+    return undefined;
+  }
+  const [name] = names;
+  const listed = (app.status?.resources ?? []).filter(
+    (r) => r.kind === 'StatefulSet' && r.name === name && (r.namespace ?? destination) === destination,
+  );
+  if (listed.length !== 1) {
+    return undefined;
+  }
+  return {
+    type: 'statefulset-recreate',
+    namespace: destination,
+    name,
+    app: { namespace: app.metadata.namespace ?? 'argocd', name: app.metadata.name },
+  };
+}
+
 /** `inv`: the agent's inventory, the only source of restart targets; without it no restart is offered. */
 export function evaluateArgoApps(apps: ArgoApplication[], inv?: Inventory, now: Date = new Date()): Issue[] {
   const issues: Issue[] = [];
@@ -147,6 +190,11 @@ export function evaluateArgoApps(apps: ArgoApplication[], inv?: Inventory, now: 
           { type: 'argocd-sync', namespace: ns, app: name, offer: syncOffer(app, { prune: false, replace: false }) },
           { type: 'argocd-refresh', namespace: ns, app: name },
         ];
+
+    const recreate = (message: string | undefined): IssueAction[] => {
+      const a = syncing ? undefined : recreateTarget(app, message);
+      return a ? [a] : [];
+    };
 
     if ((health === 'Degraded' || health === 'Missing') && !settlingAfterSync(app, now.getTime())) {
       const broken = (app.status?.resources ?? []).filter(
@@ -187,7 +235,7 @@ export function evaluateArgoApps(apps: ArgoApplication[], inv?: Inventory, now: 
         severity: 'critical',
         title: t('argocd.syncFailed.title', { app: name }),
         cause: rawOr(op.message, t('argocd.syncFailed.cause')),
-        actions: syncActions,
+        actions: [...recreate(op.message), ...syncActions],
       });
     } else if (sync === 'OutOfSync') {
       // Automated: Argo should have fixed it within minutes, so a sync is
@@ -232,7 +280,9 @@ export function evaluateArgoApps(apps: ArgoApplication[], inv?: Inventory, now: 
         severity: 'warning',
         title: t('argocd.comparison.title', { app: name }),
         cause: raw(comparisonError.message ?? 'ComparisonError'),
-        actions: syncing ? [] : [{ type: 'argocd-refresh', namespace: ns, app: name }],
+        actions: syncing
+          ? []
+          : [...recreate(comparisonError.message), { type: 'argocd-refresh', namespace: ns, app: name }],
       });
     }
   }

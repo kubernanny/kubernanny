@@ -70,6 +70,27 @@ const VELERO_REFUSED = ['hooks', 'resourcePolicy', 'orderedResources'] as const;
 
 const enc = encodeURIComponent;
 
+/** How long a recreate waits for the orphaned StatefulSet to be gone before it syncs. */
+const RECREATE_WAIT_MS = 20_000;
+const RECREATE_POLL_MS = 500;
+
+/**
+ * Whether Argo CD tracks the object for this app: the tracking annotation
+ * (`<app>:<group>/<kind>:<ns>/<name>`, `<app-namespace>_<app>:…` for apps
+ * outside Argo CD's namespace; the default from Argo CD 3 on) or the label
+ * `app.kubernetes.io/instance` (the default before).
+ */
+export function trackedBy(
+  meta: { labels?: Record<string, string>; annotations?: Record<string, string> },
+  app: { namespace: string; name: string },
+): boolean {
+  const id = meta.annotations?.['argocd.argoproj.io/tracking-id'];
+  if (id !== undefined) {
+    return id.startsWith(`${app.name}:`) || id.startsWith(`${app.namespace}_${app.name}:`);
+  }
+  return meta.labels?.['app.kubernetes.io/instance'] === app.name;
+}
+
 /** Actions remembered for incident reports; a restart forgets them (the audit log keeps them). */
 const RECENT_ACTIONS = 500;
 
@@ -291,6 +312,9 @@ export class ActionsService {
         done = t('action.done.terminateOp', { app: action.app });
         break;
       }
+      case 'statefulset-recreate':
+        done = await this.recreateStatefulSet(action);
+        break;
       case 'pvc-expand': {
         const path = `/api/v1/namespaces/${enc(action.namespace)}/persistentvolumeclaims/${enc(action.name)}`;
         const pvc = await this.kube.get<{
@@ -422,6 +446,85 @@ export class ActionsService {
     return chosen
       ? t('action.done.syncWith', { app: action.app, options: describeOptions(chosen) })
       : t('action.done.sync', { app: action.app });
+  }
+
+  /**
+   * `kubectl delete statefulset --cascade=orphan`, then a sync of the Argo CD
+   * app, which creates the StatefulSet anew from Git; the new one takes over
+   * the running pods and their claims (same names), so nothing stops. Only a
+   * StatefulSet Argo CD tracks for this app, and never one whose claims would
+   * go with it (`persistentVolumeClaimRetentionPolicy.whenDeleted: Delete`).
+   */
+  private async recreateStatefulSet(action: Extract<IssueAction, { type: 'statefulset-recreate' }>): Promise<Text> {
+    const path = `/apis/apps/v1/namespaces/${enc(action.namespace)}/statefulsets/${enc(action.name)}`;
+    const target = `${action.namespace}/${action.name}`;
+    const sts = await this.kube
+      .get<{
+        metadata: {
+          uid?: string;
+          resourceVersion?: string;
+          deletionTimestamp?: string;
+          labels?: Record<string, string>;
+          annotations?: Record<string, string>;
+        };
+        spec?: { persistentVolumeClaimRetentionPolicy?: { whenDeleted?: string } };
+      }>(path)
+      .catch((err: unknown) => {
+        // Gone already (an earlier try whose sync did not start): the sync alone is what is left.
+        if (err instanceof KubeError && err.status === 404) {
+          return null;
+        }
+        throw err;
+      });
+    if (sts && !sts.metadata.deletionTimestamp) {
+      if (!trackedBy(sts.metadata, action.app)) {
+        throw new ConflictError({
+          code: 'NOT_MANAGED',
+          message: t('error.recreateNotManaged', { target, app: action.app.name }),
+        });
+      }
+      if (sts.spec?.persistentVolumeClaimRetentionPolicy?.whenDeleted === 'Delete') {
+        throw new ConflictError({ code: 'CLAIMS_DELETED', message: t('error.recreateRetention', { target }) });
+      }
+      // Only the object just read: a StatefulSet changed or created anew meanwhile answers 409 and stays.
+      await this.kube.delete(path, {
+        propagationPolicy: 'Orphan',
+        preconditions: { uid: sts.metadata.uid, resourceVersion: sts.metadata.resourceVersion },
+      });
+    }
+    // Orphaning takes a moment (the garbage collector frees the pods first); a sync before that would find it still there.
+    const gone = await this.gone(path, sts?.metadata.uid);
+    if (gone === 'recreated') {
+      // Argo CD (automated sync) was quicker.
+      return t('action.done.recreate', { target, app: action.app.name });
+    }
+    if (gone === 'still-there') {
+      return t('action.done.recreatePending', { target, app: action.app.name });
+    }
+    await this.sync({ type: 'argocd-sync', namespace: action.app.namespace, app: action.app.name });
+    return t('action.done.recreate', { target, app: action.app.name });
+  }
+
+  /** Whether the object `uid` names is gone within RECREATE_WAIT_MS, and whether one of the same name is there again. */
+  private async gone(path: string, uid: string | undefined): Promise<'gone' | 'recreated' | 'still-there'> {
+    const until = Date.now() + RECREATE_WAIT_MS;
+    for (;;) {
+      try {
+        const now = await this.kube.get<{ metadata?: { uid?: string } }>(path);
+        if (uid !== undefined && now.metadata?.uid !== uid) {
+          return 'recreated';
+        }
+      } catch (err) {
+        if (err instanceof KubeError && err.status === 404) {
+          return 'gone';
+        }
+        throw err;
+      }
+      if (Date.now() >= until) {
+        return 'still-there';
+      }
+      await new Promise((r) => setTimeout(r, RECREATE_POLL_MS));
+    }
   }
 
   /** A new Job from a CronJob's template (`kubectl create job --from=cronjob/…`), or a copy of a failed stand-alone Job. */

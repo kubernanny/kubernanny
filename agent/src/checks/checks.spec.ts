@@ -218,6 +218,58 @@ function invWith(ns: string, name: string, ready: boolean, kind: 'deployments' |
 }
 
 describe('argocd', () => {
+  describe('a StatefulSet change Kubernetes refuses', () => {
+    const FORBIDDEN =
+      "Failed to compare desired state to live state: failed to calculate diff: error calculating server side diff: serverSideDiff error: error running server side apply in dryrun mode for resource StatefulSet/loki-chart: StatefulSet.apps \"loki-chart\" is invalid: spec: Forbidden: updates to statefulset spec for fields other than 'replicas', 'ordinals', 'template', 'updateStrategy', 'revisionHistoryLimit', 'persistentVolumeClaimRetentionPolicy' and 'minReadySeconds' are forbidden";
+    const loki = (resources: { kind: string; name: string; namespace?: string }[], extra: object = {}) => ({
+      metadata: { name: 'loki', namespace: 'argocd' },
+      spec: { destination: { namespace: 'monitoring' } },
+      status: {
+        sync: { status: 'Unknown' },
+        health: { status: 'Healthy' },
+        conditions: [{ type: 'ComparisonError', message: FORBIDDEN }],
+        resources,
+        ...extra,
+      },
+    });
+    const STS = { kind: 'StatefulSet', name: 'loki-chart', namespace: 'monitoring' };
+
+    it('offers to recreate it when Argo CD cannot compare the app', () => {
+      const [issue] = evaluateArgoApps([loki([STS])]);
+      expect(issue.id).toBe('argocd/argocd/loki/comparison');
+      expect(issue.actions).toEqual([
+        {
+          type: 'statefulset-recreate',
+          namespace: 'monitoring',
+          name: 'loki-chart',
+          app: { namespace: 'argocd', name: 'loki' },
+        },
+        { type: 'argocd-refresh', namespace: 'argocd', app: 'loki' },
+      ]);
+    });
+
+    it('offers it after a failed sync too, without Replace, which Kubernetes refuses the same way', () => {
+      const failed = loki([STS], { conditions: [], operationState: { phase: 'Failed', message: FORBIDDEN } });
+      const issue = evaluateArgoApps([failed]).find((i) => i.id.endsWith('/operation'))!;
+      expect(issue.actions.map((a) => a.type)).toEqual(['statefulset-recreate', 'argocd-sync', 'argocd-refresh']);
+      const sync = issue.actions[1] as Extract<(typeof issue.actions)[number], { type: 'argocd-sync' }>;
+      expect(sync.offer?.failure?.kind).toBe('immutable');
+    });
+
+    it('offers nothing for a StatefulSet the app does not list in its destination namespace, nor while it syncs', () => {
+      const elsewhere = { ...STS, namespace: 'kube-system' };
+      for (const app of [
+        loki([]),
+        loki([elsewhere]),
+        loki([STS], { operationState: { phase: 'Running', startedAt: new Date().toISOString() } }),
+      ]) {
+        expect(evaluateArgoApps([app]).flatMap((i) => i.actions.map((a) => a.type))).not.toContain(
+          'statefulset-recreate',
+        );
+      }
+    });
+  });
+
   it('offers restart of the degraded deployment plus sync and refresh', () => {
     const [issue] = de(
       evaluateArgoApps(

@@ -197,6 +197,13 @@ export const WRITE_EFFECTS: Record<WriteActionType, { changes: string; marker: s
     admission:
       'rendered only while the action is enabled: only an UPDATE that raises the storage request, by at most half or 1 Gi, with everything else on the claim unchanged',
   },
+  'statefulset-recreate': {
+    changes:
+      "off unless named in `actions.enabled`. Delete with `propagationPolicy: Orphan` (`kubectl delete --cascade=orphan`) of the StatefulSet an Argo CD app cannot sync or compare because Kubernetes refuses a change to its spec (`updates to statefulset spec for fields other than ... are forbidden`), with the uid and resourceVersion just read as preconditions, then the same plain sync as `argocd-sync`: Argo CD creates the StatefulSet anew from Git and it takes over the running pods and their claims. Only a StatefulSet in the app's destination namespace that Argo CD tracks for the app, never one with `persistentVolumeClaimRetentionPolicy.whenDeleted: Delete`",
+    marker: "propagationPolicy: 'Orphan'",
+    admission:
+      "rendered only with `actions.enabled: [statefulset-recreate]`: on StatefulSets only a DELETE with `propagationPolicy: Orphan` of one carrying Argo CD's tracking annotation or `app.kubernetes.io/instance` label, whose claims stay (`whenDeleted` not `Delete`); the Applications policy is rendered for the plain sync that follows",
+  },
 };
 
 /** The Role in the agent's own namespace, row by row (checked against the chart and install.yaml). */
@@ -269,15 +276,17 @@ export interface RbacRule {
 }
 
 export const NEVER: readonly { what: string; matches: (r: RbacRule, kind: 'ClusterRole' | 'Role') => boolean }[] = [
-  // cleanup-pods and force-delete-terminating delete pods, job-delete failed Jobs; the admission policy holds that to
-  // finished or already terminating pods and to failed Jobs.
+  // cleanup-pods and force-delete-terminating delete pods, job-delete failed Jobs, statefulset-recreate StatefulSets;
+  // the admission policy holds that to finished or already terminating pods, to failed Jobs and to an orphaning
+  // delete of a StatefulSet Argo CD manages.
   {
-    what: '`deletecollection` on anything, or `delete` on anything but pods and Jobs (pods only for `cleanup-pods` and `force-delete-terminating`, held to finished or already terminating pods by the admission policy; Jobs only for `job-delete`, held to failed ones)',
+    what: '`deletecollection` on anything, or `delete` on anything but pods, Jobs and StatefulSets (pods only for `cleanup-pods` and `force-delete-terminating`, held to finished or already terminating pods by the admission policy; Jobs only for `job-delete`, held to failed ones; StatefulSets only for `statefulset-recreate`, held to a delete with `propagationPolicy: Orphan` of one Argo CD manages)',
     matches: (r) =>
       r.verbs.includes('deletecollection') ||
       (r.verbs.includes('delete') &&
         !(r.apiGroups.length === 1 && r.apiGroups[0] === '' && r.resources.every((x) => x === 'pods')) &&
-        !(r.apiGroups.length === 1 && r.apiGroups[0] === 'batch' && r.resources.every((x) => x === 'jobs'))),
+        !(r.apiGroups.length === 1 && r.apiGroups[0] === 'batch' && r.resources.every((x) => x === 'jobs')) &&
+        !(r.apiGroups.length === 1 && r.apiGroups[0] === 'apps' && r.resources.every((x) => x === 'statefulsets'))),
   },
   // A policy engine's constraint kinds are created by its users, so reading "every resource of constraints.gatekeeper.sh" needs `*`; only for get and list.
   {

@@ -32,6 +32,7 @@ class FakeKube extends KubeClient {
     if (path.endsWith('/gone')) {
       throw new KubeError(404, 'gone');
     }
+    delete this.objects[path];
   }
   writes() {
     return this.calls.filter((c) => c.method !== 'GET');
@@ -104,6 +105,10 @@ const CASES: { action: IssueAction; objects?: Record<string, unknown> }[] = [
         status: { operationState: { phase: 'Running' } },
       },
     },
+  },
+  {
+    action: { type: 'statefulset-recreate', namespace: 'ns', name: 'db', app: { namespace: 'argocd', name: 'loki' } },
+    objects: { [APP]: { metadata: {} } },
   },
   {
     action: { type: 'pvc-expand', namespace: 'ns', name: 'data', from: '8Gi', to: '10Gi' },
@@ -472,6 +477,82 @@ describe('the issue actions (target from the issue, never from the request)', ()
     });
     expect(await code(grown.actions.run('x/issue', 'pvc-expand'))).toBe('TARGET_CHANGED');
     expect(grown.kube.writes()).toEqual([]);
+  });
+});
+
+describe('statefulset-recreate', () => {
+  const STS = '/apis/apps/v1/namespaces/monitoring/statefulsets/loki-chart';
+  const action: IssueAction = {
+    type: 'statefulset-recreate',
+    namespace: 'monitoring',
+    name: 'loki-chart',
+    app: { namespace: 'argocd', name: 'loki' },
+  };
+  const sts = (extra: object = {}, spec: object = {}) => ({
+    metadata: {
+      uid: 'u1',
+      resourceVersion: '7',
+      annotations: { 'argocd.argoproj.io/tracking-id': 'loki:apps/StatefulSet:monitoring/loki-chart' },
+      ...extra,
+    },
+    spec,
+  });
+
+  it('deletes the StatefulSet without its pods, the very one it read, then syncs the app', async () => {
+    const { kube, actions } = service(action, {
+      objects: {
+        [STS]: sts(),
+        [APP]: { metadata: {}, spec: { syncPolicy: { syncOptions: ['ServerSideApply=true'] } } },
+      },
+    });
+    expect(de(await actions.run('x/issue', 'statefulset-recreate'))).toEqual({
+      done: 'monitoring/loki-chart gelöscht, die Pods laufen weiter. Sync von loki gestartet: Argo CD legt es neu an.',
+    });
+    const writes = kube.writes();
+    expect(writes[0]).toEqual({
+      method: 'DELETE',
+      path: STS,
+      body: { propagationPolicy: 'Orphan', preconditions: { uid: 'u1', resourceVersion: '7' } },
+    });
+    expect(writes[1]).toMatchObject({
+      method: 'PATCH',
+      path: APP,
+      body: { operation: { sync: { syncOptions: ['ServerSideApply=true'] } } },
+    });
+    expect(writes).toHaveLength(2);
+  });
+
+  it('knows the label tracking of older Argo CD, and syncs alone when the StatefulSet is gone already', async () => {
+    const label = service(action, {
+      objects: {
+        [STS]: sts({ annotations: {}, labels: { 'app.kubernetes.io/instance': 'loki' } }),
+        [APP]: { metadata: {} },
+      },
+    });
+    expect(await code(label.actions.run('x/issue', 'statefulset-recreate'))).toBe('OK');
+    const gone = service(action, { objects: { [APP]: { metadata: {} } } });
+    expect(await code(gone.actions.run('x/issue', 'statefulset-recreate'))).toBe('OK');
+    expect(gone.kube.writes().map((w) => w.method)).toEqual(['PATCH']);
+  });
+
+  it('refuses a StatefulSet another app tracks, or whose claims would go with it', async () => {
+    const other = service(action, {
+      objects: {
+        [STS]: sts({
+          annotations: { 'argocd.argoproj.io/tracking-id': 'loki-two:apps/StatefulSet:monitoring/loki-chart' },
+        }),
+      },
+    });
+    expect(await code(other.actions.run('x/issue', 'statefulset-recreate'))).toBe('NOT_MANAGED');
+    const untracked = service(action, { objects: { [STS]: sts({ annotations: {} }) } });
+    expect(await code(untracked.actions.run('x/issue', 'statefulset-recreate'))).toBe('NOT_MANAGED');
+    const claims = service(action, {
+      objects: { [STS]: sts({}, { persistentVolumeClaimRetentionPolicy: { whenDeleted: 'Delete' } }) },
+    });
+    expect(await code(claims.actions.run('x/issue', 'statefulset-recreate'))).toBe('CLAIMS_DELETED');
+    for (const s of [other, untracked, claims]) {
+      expect(s.kube.writes()).toEqual([]);
+    }
   });
 });
 

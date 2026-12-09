@@ -657,6 +657,7 @@ describe('agent against the demo cluster', () => {
       'force-delete-terminating',
       'argocd-terminate-op',
       'pvc-expand',
+      'statefulset-recreate',
       'config-change-hint',
       'logs',
     ]);

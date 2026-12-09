@@ -47,6 +47,11 @@ export const ACTION_PERMISSIONS: Record<ActionType, Rule[]> = {
     { group: 'velero.io', resources: ['backups'], verbs: ['create'] },
   ],
   'pvc-expand': [{ group: '', resources: ['persistentvolumeclaims'], verbs: ['patch'] }],
+  // Delete only with propagationPolicy Orphan, of a StatefulSet Argo CD tracks (admission policy); then a plain sync.
+  'statefulset-recreate': [
+    { group: 'apps', resources: ['statefulsets'], verbs: ['delete'] },
+    { group: 'argoproj.io', resources: ['applications'], verbs: ['patch'] },
+  ],
 };
 
 /** "notifications" is not a module but switches every channel off (checks.disabled). */
@@ -76,6 +81,7 @@ export const WRITE_ACTIONS: ActionType[] = [
   'longhorn-backup',
   'velero-backup',
   'pvc-expand',
+  'statefulset-recreate',
 ];
 
 /**

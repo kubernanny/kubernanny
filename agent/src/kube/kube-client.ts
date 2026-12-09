@@ -172,7 +172,7 @@ export class KubeClient {
     opts: {
       gracePeriodSeconds?: number;
       propagationPolicy?: 'Background' | 'Foreground' | 'Orphan';
-      preconditions?: { uid?: string };
+      preconditions?: { uid?: string; resourceVersion?: string };
     } = {},
   ): Promise<void> {
     const res = await this.request(path, {

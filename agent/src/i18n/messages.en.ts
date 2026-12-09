@@ -517,6 +517,11 @@ export const en = {
   'action.pvc-expand.description': 'Grow a volume that is almost full by a quarter, when its StorageClass allows it.',
   'action.pvc-expand.effect':
     'May raise the requested size of the PVC concerned (by half at most). Only with actions.enabled in the Helm chart.',
+  'action.statefulset-recreate.label': 'Recreate StatefulSets',
+  'action.statefulset-recreate.description':
+    'When Kubernetes refuses a change to a StatefulSet (such as to volumeClaimTemplates), delete it without its pods and sync the Argo CD app, which creates it anew.',
+  'action.statefulset-recreate.effect':
+    'May delete a StatefulSet Argo CD manages with propagationPolicy Orphan: pods and volumes stay, then a sync of the app. Only with actions.enabled in the Helm chart.',
   'action.done.sync': (p) => `Sync of ${p.app} started.`,
   'action.done.syncWith': (p) => `Sync of ${p.app} started (${p.options}).`,
   'action.done.refresh': (p) => `Hard refresh of ${p.app} requested.`,
@@ -534,6 +539,10 @@ export const en = {
   'action.done.longhornBackup': (p) => `Backup of ${p.volume} started.`,
   'action.done.veleroBackup': (p) => `Backup from ${p.schedule} started.`,
   'action.done.terminateOp': (p) => `Stopping the sync of ${p.app}.`,
+  'action.done.recreate': (p) =>
+    `${p.target} deleted, its pods keep running. Sync of ${p.app} started: Argo CD creates it anew.`,
+  'action.done.recreatePending': (p) =>
+    `${p.target} is being deleted, its pods keep running. Start a sync of ${p.app} in a moment, and Argo CD creates it anew.`,
   'action.done.pvcExpand': (p) => `Growing ${p.pvc} to ${p.size}.`,
 
   'error.actionDisabled': "This action is switched off (in the cluster's settings).",
@@ -545,6 +554,10 @@ export const en = {
     `The schedule ${p.schedule} uses ${p.fields}. Kubernanny does not start such backups: the admission policy cannot compare them with the schedule. Start it with velero backup create --from-schedule.`,
   'error.jobPrivileged': (p) =>
     `${p.job} needs ${p.what}. Kubernanny does not create such jobs. Start it with kubectl create job.`,
+  'error.recreateNotManaged': (p) =>
+    `${p.target} does not belong to the Argo CD app ${p.app} (any more). The agent does not delete it.`,
+  'error.recreateRetention': (p) =>
+    `${p.target} deletes its volumes when it is deleted (persistentVolumeClaimRetentionPolicy whenDeleted: Delete). So the agent does not delete it.`,
   'error.targetChanged': 'The object has changed in the meantime. Reload and take another look.',
   'error.pruneChanged':
     'Argo CD would now delete other resources than the ones confirmed. Reload and look at the list again.',

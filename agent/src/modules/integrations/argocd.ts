@@ -17,6 +17,7 @@ export class ArgoCdIntegration extends Integration {
     'argocd-rollback',
     'argocd-terminate-op',
     'restart',
+    'statefulset-recreate',
   ] as const;
   readonly reads = [{ group: 'argoproj.io', resource: 'applications', why: 'sync and health status of every app' }];
   protected async inspect(ctx: ModuleContext): Promise<ModuleResult> {

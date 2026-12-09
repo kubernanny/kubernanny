@@ -238,7 +238,7 @@ Sources and rules, each the same as its check: CNPG clusters with backups config
 
 ### `POST /actions/:type?issue=<issue id>&index=<n>`
 
-`type`: `argocd-sync`, `argocd-refresh`, `restart`, `cnpg-backup`, `longhorn-backup`, `velero-backup`, `reconcile-now`, `uncordon`, `cleanup-pods`, `job-delete`, and the opt-in `job-rerun`, `force-delete-terminating`, `argocd-terminate-op`, `pvc-expand` (403 `ACTION_DISABLED` until named in Helm `actions.enabled`). `index` picks among several actions of the same type on one issue (an Argo CD app with two degraded Deployments offers two restarts), default 0. What each one changes: [CHECKS.md](CHECKS.md#actions).
+`type`: `argocd-sync`, `argocd-refresh`, `restart`, `cnpg-backup`, `longhorn-backup`, `velero-backup`, `reconcile-now`, `uncordon`, `cleanup-pods`, `job-delete`, and the opt-in `job-rerun`, `force-delete-terminating`, `argocd-terminate-op`, `pvc-expand`, `statefulset-recreate` (403 `ACTION_DISABLED` until named in Helm `actions.enabled`). `index` picks among several actions of the same type on one issue (an Argo CD app with two degraded Deployments offers two restarts), default 0. What each one changes: [CHECKS.md](CHECKS.md#actions).
 
 `argocd-sync` takes sync options in the body (any other action answers 400 `OPTIONS_UNSUPPORTED`, unknown fields 400 `OPTIONS_INVALID`):
 
@@ -252,7 +252,7 @@ Sources and rules, each the same as its check: CNPG clusters with backups config
 { "done": "Deployment social-importer wird neu gestartet." }
 ```
 
-The agent looks up the issue in its current snapshot and runs the action stored there; the request cannot name a target. After an action the agent starts a new run. An action that reads its object first (`argocd-terminate-op`, `pvc-expand`, a `job-rerun` of a stand-alone Job) answers 409 `TARGET_CHANGED` when the object no longer matches the issue (the operation ended, the volume was grown, the Job got an owner).
+The agent looks up the issue in its current snapshot and runs the action stored there; the request cannot name a target. After an action the agent starts a new run. An action that reads its object first (`argocd-terminate-op`, `pvc-expand`, a `job-rerun` of a stand-alone Job) answers 409 `TARGET_CHANGED` when the object no longer matches the issue (the operation ended, the volume was grown, the Job got an owner). `statefulset-recreate` answers 409 `NOT_MANAGED` when Argo CD does not track the StatefulSet for the app, and `CLAIMS_DELETED` when its claims would be deleted with it (`persistentVolumeClaimRetentionPolicy.whenDeleted: Delete`).
 
 The fields an issue's action carries for the app (`agent.model.ts`): `argocd-sync` carries `offer: { prune: [{ kind, name, namespace? }], pruneMore?, serverSide, failure?: { kind: duplicate|immutable|invalid, message }, canPrune, canReplace }` (CHECKS.md, "Sync options"), as does each entry of `pendingSyncs`. `restart` may carry `secondary: true` (a crash loop: shown after the logs, with a hint) or `changed: { kind: 'ConfigMap', name }` (a ConfigMap of the environment changed after the last start: shown first, as the fix). `pvc-expand` carries `from`, `to` and, for a claim from a StatefulSet's volumeClaimTemplates, `template`; `force-delete-terminating` carries `node` and, for a StatefulSet pod, `statefulSet`, so the confirmation can name the risk.
 

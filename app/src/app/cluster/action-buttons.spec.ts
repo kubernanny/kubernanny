@@ -56,9 +56,22 @@ const ALL: IssueAction[] = [
     to: '63Gi',
     template: 'prom',
   },
+  {
+    type: 'statefulset-recreate',
+    namespace: 'monitoring',
+    name: 'loki-chart',
+    app: { namespace: 'argocd', name: 'loki' },
+  },
 ];
 
 describe('action buttons', () => {
+  it('names the StatefulSet and the app in the recreate confirmation', () => {
+    const [card] = issueCards([issue([ALL.at(-1)!])], [], NOW, de);
+    expect(card!.buttons[0]!.label).toBe('StatefulSet neu anlegen');
+    expect(card!.buttons[0]!.confirm).toContain('StatefulSet monitoring/loki-chart');
+    expect(card!.buttons[0]!.confirm).toContain('loki syncen');
+  });
+
   it('puts the logs first on a crash loop and the restart second, quiet, with its hint', () => {
     const [card] = issueCards(
       [

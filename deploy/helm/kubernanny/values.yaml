@@ -255,6 +255,10 @@ actions:
   #   the app's objects instead (Replace=true, kubectl replace): fields other
   #   managers set are lost. No new RBAC verb, an extra admission branch.
   # - pvc-expand: grow an almost full volume by a quarter. Cannot be undone.
+  # - statefulset-recreate: when Kubernetes refuses a change to a StatefulSet
+  #   Argo CD manages (volumeClaimTemplates, selector), delete it without its
+  #   pods (--cascade=orphan) and sync the app, which creates it anew. Needs
+  #   delete on StatefulSets, held to that by the admission policy.
   # - config-change-hint: no button. Lets a crash loop's restart offer check
   #   whether a ConfigMap of its environment changed after the start. Needs
   #   get on ConfigMaps cluster-wide (the agent reads metadata only, but the
