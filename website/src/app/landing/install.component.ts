@@ -24,7 +24,7 @@ import { qrModules } from './pseudo-qr';
             <strong>Other ways:</strong>
             <!-- x-release-please-start-version -->
             <code
-              >kubectl apply -f https://raw.githubusercontent.com/kubernanny/kubernanny/v0.8.0/deploy/install.yaml</code
+              >kubectl apply -f https://raw.githubusercontent.com/kubernanny/kubernanny/v0.9.0/deploy/install.yaml</code
             >, or from your GitOps repository with <a routerLink="/docs/gitops">Argo CD or Flux</a>.
             <!-- x-release-please-end -->
           </p>

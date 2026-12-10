@@ -2,6 +2,19 @@
 
 Agent, chart and relay. The apps in the App Store and on Google Play have their own release notes (`fastlane/release-notes/`).
 
+## [0.9.0](https://github.com/kubernanny/kubernanny/compare/v0.8.0...v0.9.0) (2026-12-10)
+
+
+### Added
+
+* **agent:** report pods a recreated StatefulSet does not take over ([e64e429](https://github.com/kubernanny/kubernanny/commit/e64e4293ef4c377fb96cfe3d669c7f136a79bbb0))
+* recreate a StatefulSet Kubernetes refuses to change (statefulset-recreate) ([b5c5209](https://github.com/kubernanny/kubernanny/commit/b5c5209c34342d95925e9b09f4d9b0c5f394d5d0))
+
+
+### Fixed
+
+* **app:** leave out action types the app does not know ([6f78c02](https://github.com/kubernanny/kubernanny/commit/6f78c02697a182e2b3f99fa15236ce05771a094c))
+
 ## [0.8.0](https://github.com/kubernanny/kubernanny/compare/v0.7.0...v0.8.0) (2026-12-08)
 
 
