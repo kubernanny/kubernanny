@@ -15,7 +15,7 @@ name: kubernanny-homelab
 version: 1.0.0
 dependencies:
   - name: kubernanny
-    version: 0.8.0 # x-release-please-version
+    version: 0.9.0 # x-release-please-version
     repository: oci://ghcr.io/kubernanny/charts
 ```
 
@@ -54,7 +54,7 @@ spec:
   source:
     repoURL: ghcr.io/kubernanny/charts
     chart: kubernanny
-    targetRevision: 0.8.0 # x-release-please-version
+    targetRevision: 0.9.0 # x-release-please-version
     helm:
       valuesObject:
         clusterName: homelab
@@ -83,7 +83,7 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.8.0 # x-release-please-version
+    tag: 0.9.0 # x-release-please-version
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
