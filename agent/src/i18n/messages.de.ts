@@ -145,6 +145,14 @@ export const de = {
     `Seit ${p.age} nicht gestartet. ${p.message ?? ''}`.trim(),
   'workloads.title': (p: { workload: string; ready: number; desired: number }) =>
     `${p.workload}: ${p.ready}/${p.desired} bereit`,
+  'workloads.orphaned.title': (p: { statefulSet: string; n: number }) =>
+    p.n === 1
+      ? `Ein alter Pod gehört nicht zu StatefulSet ${p.statefulSet}`
+      : `${p.n} alte Pods gehören nicht zu StatefulSet ${p.statefulSet}`,
+  'workloads.orphaned.cause': (p: { pods: string; n: number }) =>
+    p.n === 1
+      ? `${p.pods} stammt vom gelöschten StatefulSet gleichen Namens, aber der selector des neuen passt nicht zu seinen Labels. Es übernimmt ihn nicht und kann seinen eigenen Pod mit diesem Namen nicht anlegen. Lösche den alten Pod, wenn das neue übernehmen soll; seine Volumes bleiben.`
+      : `${p.pods} stammen vom gelöschten StatefulSet gleichen Namens, aber der selector des neuen passt nicht zu ihren Labels. Es übernimmt sie nicht und kann seine eigenen Pods mit diesen Namen nicht anlegen. Lösche die alten Pods, wenn das neue übernehmen soll; ihre Volumes bleiben.`,
   'workloads.stuck': 'Rollout hängt (ProgressDeadlineExceeded).',
   'workloads.noneReady.daemonSet': 'Kein Pod des DaemonSets ist bereit.',
   'workloads.noneReady.replica': 'Kein Replica ist bereit.',

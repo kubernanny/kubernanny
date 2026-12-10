@@ -126,6 +126,14 @@ export const en = {
     `${[p.evicted ? `${p.evicted} evicted` : '', p.others ? `${p.others} failed or without a Job` : ''].filter(Boolean).join(', ')}: ${p.names}${p.more ? ` and ${p.more} more` : ''}. They no longer run and can go.`,
   'pods.pending.cause': (p) => `Not started for ${p.age}. ${p.message ?? ''}`.trim(),
   'workloads.title': (p) => `${p.workload}: ${p.ready}/${p.desired} ready`,
+  'workloads.orphaned.title': (p) =>
+    p.n === 1
+      ? `An old pod does not belong to StatefulSet ${p.statefulSet}`
+      : `${p.n} old pods do not belong to StatefulSet ${p.statefulSet}`,
+  'workloads.orphaned.cause': (p) =>
+    p.n === 1
+      ? `${p.pods} comes from the deleted StatefulSet of the same name, but the new one's selector does not match its labels. It does not take it over and cannot create its own pod of that name. Delete the old pod when the new one should take over; its volumes stay.`
+      : `${p.pods} come from the deleted StatefulSet of the same name, but the new one's selector does not match their labels. It does not take them over and cannot create its own pods of those names. Delete the old pods when the new one should take over; their volumes stay.`,
   'workloads.stuck': 'The rollout is stuck (ProgressDeadlineExceeded).',
   'workloads.noneReady.daemonSet': 'No pod of the DaemonSet is ready.',
   'workloads.noneReady.replica': 'No replica is ready.',

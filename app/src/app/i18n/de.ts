@@ -204,7 +204,7 @@ export const de = {
       'PVC {{target}} von {{from}} auf {{to}} vergrößern? Ein Volume lässt sich danach nicht mehr verkleinern. Die volumeClaimTemplates von StatefulSet {{template}} bleiben bei der alten Größe: passe sie dort an, wo du es verwaltest.',
     recreate: 'StatefulSet neu anlegen',
     recreateConfirm:
-      'Kubernetes lässt diese Änderung an StatefulSet {{target}} nicht zu. Es ohne seine Pods löschen (kubectl delete --cascade=orphan) und {{app}} syncen? Argo CD legt es neu an und übernimmt die laufenden Pods und ihre Volumes. Bestehende Volumes behalten Größe und StorageClass.',
+      'Kubernetes lässt diese Änderung an StatefulSet {{target}} nicht zu. Es ohne seine Pods löschen (kubectl delete --cascade=orphan) und {{app}} syncen? Argo CD legt es neu an und übernimmt die laufenden Pods und ihre Volumes. Bestehende Volumes behalten Größe und StorageClass. Passt sein neuer selector nicht zu den alten Pods, meldet die App das.',
   },
   overview: {
     showWarnings: 'Alle {{n}} Warnungen zeigen',

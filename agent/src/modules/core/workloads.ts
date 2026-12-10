@@ -7,7 +7,7 @@ import {
 import { condition, Issue, IssueAction } from '../../checks/types';
 import { allWorkloads, readiness } from '../../discovery/discovery';
 import { rawOr, t } from '../../i18n/text';
-import { Inventory } from '../../inventory/inventory';
+import { Inventory, selects, Workload } from '../../inventory/inventory';
 import { CoreCheck } from '../module';
 import { ModuleContext, ModuleResult } from '../types';
 
@@ -47,6 +47,47 @@ export function evaluateWorkloads(inv: Inventory, explained: Set<string>): Issue
     });
   }
   return issues;
+}
+
+/**
+ * Pods a StatefulSet left behind that the StatefulSet of the same name no
+ * longer takes over: deleted with `--cascade=orphan` (by hand, or by
+ * `statefulset-recreate`) and created anew with a selector that no longer
+ * matches their labels. The new StatefulSet cannot create its own pod of the
+ * same name while the old one stands, so it stays short of replicas. A pod
+ * whose StatefulSet matches it is adopted by the controller within moments and
+ * not reported; one without a StatefulSet of that name was orphaned on purpose.
+ */
+export function evaluateOrphanedStatefulSetPods(inv: Inventory): Issue[] {
+  const byStatefulSet = new Map<string, { sts: Workload; pods: string[] }>();
+  for (const pod of inv.pods) {
+    const name = pod.metadata.labels?.['statefulset.kubernetes.io/pod-name'];
+    const ns = pod.metadata.namespace ?? 'default';
+    if (
+      !name ||
+      pod.metadata.deletionTimestamp ||
+      (pod.metadata.ownerReferences ?? []).some((o) => (o as { controller?: boolean }).controller === true)
+    ) {
+      continue;
+    }
+    const stsName = pod.metadata.name.replace(/-\d+$/, '');
+    const sts = inv.statefulsets.find((s) => s.metadata.name === stsName && (s.metadata.namespace ?? 'default') === ns);
+    if (!sts?.spec?.selector || selects(sts.spec.selector, pod.metadata.labels)) {
+      continue;
+    }
+    const key = `${ns}/${stsName}`;
+    const entry = byStatefulSet.get(key) ?? { sts, pods: [] };
+    entry.pods.push(pod.metadata.name);
+    byStatefulSet.set(key, entry);
+  }
+  return [...byStatefulSet].map(([key, { pods }]) => ({
+    id: `workloads/${key.replace('/', '/StatefulSet/')}/orphaned`,
+    check: 'pods',
+    severity: 'warning' as const,
+    title: t('workloads.orphaned.title', { statefulSet: key, n: pods.length }),
+    cause: t('workloads.orphaned.cause', { pods: pods.sort().join(', '), n: pods.length }),
+    actions: [],
+  }));
 }
 
 /** The label job-rerun puts on the copy of a failed stand-alone Job, naming the original. */
@@ -178,6 +219,7 @@ export class WorkloadsCheck extends CoreCheck {
     const issues = [
       ...podIssues,
       ...evaluateWorkloads(ctx.inv, explained),
+      ...evaluateOrphanedStatefulSetPods(ctx.inv),
       ...evaluateJobs(ctx.inv),
       ...evaluateStuckTerminating(ctx.inv.pods, ctx.inv.nodes, ctx.now),
       ...evaluateFinishedPods(ctx.inv.pods, ctx.inv.jobs, ctx.now),

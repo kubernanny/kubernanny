@@ -38,11 +38,41 @@ export interface FullNode extends Node {
   };
 }
 
+export interface LabelSelector {
+  matchLabels?: Record<string, string>;
+  matchExpressions?: { key: string; operator: string; values?: string[] }[];
+}
+
+/** Whether `labels` match a Kubernetes label selector; an unknown operator does not match. */
+export function selects(selector: LabelSelector, labels: Record<string, string> | undefined): boolean {
+  const l = labels ?? {};
+  return (
+    Object.entries(selector.matchLabels ?? {}).every(([k, v]) => l[k] === v) &&
+    (selector.matchExpressions ?? []).every((e) => {
+      switch (e.operator) {
+        case 'In':
+          return k(e.key) && (e.values ?? []).includes(l[e.key]!);
+        case 'NotIn':
+          return !k(e.key) || !(e.values ?? []).includes(l[e.key]!);
+        case 'Exists':
+          return k(e.key);
+        case 'DoesNotExist':
+          return !k(e.key);
+        default:
+          return false;
+      }
+    })
+  );
+  function k(key: string): boolean {
+    return Object.hasOwn(l, key);
+  }
+}
+
 export interface Workload {
   metadata: ObjectMeta & { generation?: number };
   spec?: {
     replicas?: number;
-    selector?: { matchLabels?: Record<string, string> };
+    selector?: LabelSelector;
     template?: {
       metadata?: { labels?: Record<string, string>; annotations?: Record<string, string> };
       spec?: PodSpecLite;
