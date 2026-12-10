@@ -229,7 +229,8 @@ type ButtonBase = Omit<ActionButton, 'emphasis' | 'hint'> & { secondary?: boolea
 
 const FLUX_KINDS = new Set(['Kustomization', 'HelmRelease']);
 
-function buttonBase(action: IssueAction, index: number, tr: Translator): ButtonBase {
+/** null for an action type this app does not know: a newer agent may offer it, and an older app leaves it out. */
+function buttonBase(action: IssueAction, index: number, tr: Translator): ButtonBase | null {
   const target =
     'namespace' in action && 'name' in action ? `${action.namespace}/${action.name}` : '';
   switch (action.type) {
@@ -406,6 +407,8 @@ function buttonBase(action: IssueAction, index: number, tr: Translator): ButtonB
             })
           : tr.t('actions.expandConfirm', { target, from: action.from, to: action.to }),
       };
+    default:
+      return null;
   }
 }
 
@@ -419,8 +422,12 @@ export function actionButton(
   index: number,
   tr: Translator,
   first = false,
-): ActionButton {
-  const { secondary, hint, ...base } = buttonBase(action, index, tr);
+): ActionButton | null {
+  const made = buttonBase(action, index, tr);
+  if (!made) {
+    return null;
+  }
+  const { secondary, hint, ...base } = made;
   return {
     ...base,
     emphasis: secondary ? 'secondary' : first ? 'primary' : 'normal',
@@ -430,11 +437,17 @@ export function actionButton(
 
 function buttonsFor(issue: Issue, tr: Translator): ActionButton[] {
   const seen = new Map<IssueActionType, number>();
-  return issue.actions.map((action, i) => {
+  const out: ActionButton[] = [];
+  for (const action of issue.actions) {
+    // `index` counts the actions of one type as the agent does, so a skipped unknown one shifts nothing.
     const index = seen.get(action.type) ?? 0;
     seen.set(action.type, index + 1);
-    return actionButton(action, index, tr, i === 0);
-  });
+    const button = actionButton(action, index, tr, out.length === 0);
+    if (button) {
+      out.push(button);
+    }
+  }
+  return out;
 }
 
 export function issueCards(

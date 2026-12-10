@@ -64,7 +64,29 @@ const ALL: IssueAction[] = [
   },
 ];
 
+/** Every action of ALL is known to this app, so it always gets a button. */
+const button = (...args: Parameters<typeof actionButton>) => actionButton(...args)!;
+
 describe('action buttons', () => {
+  it('leaves out an action type a newer agent offers and this app does not know, the rest unchanged', () => {
+    const [card] = issueCards(
+      [
+        issue([
+          { type: 'some-future-action', namespace: 'x' } as unknown as IssueAction,
+          { type: 'restart', kind: 'Deployment', namespace: 'shop', name: 'web' },
+          { type: 'restart', kind: 'Deployment', namespace: 'shop', name: 'api' },
+        ]),
+      ],
+      [],
+      NOW,
+      de,
+    );
+    expect(card!.buttons.map((b) => [b.type, b.index, b.emphasis])).toEqual([
+      ['restart', 0, 'primary'],
+      ['restart', 1, 'normal'],
+    ]);
+  });
+
   it('names the StatefulSet and the app in the recreate confirmation', () => {
     const [card] = issueCards([issue([ALL.at(-1)!])], [], NOW, de);
     expect(card!.buttons[0]!.label).toBe('StatefulSet neu anlegen');
@@ -121,7 +143,7 @@ describe('action buttons', () => {
   it('confirms every action that changes the cluster, naming what exactly happens, in both languages', () => {
     for (const tr of [de, en]) {
       for (const action of ALL) {
-        const b = actionButton(action, 0, tr);
+        const b = button(action, 0, tr);
         expect(b.confirm, action.type).toBeTruthy();
         expect(b.confirm, action.type).not.toMatch(/\{\{|[–—]/);
         expect(b.label, action.type).not.toMatch(/\{\{/);
@@ -130,29 +152,29 @@ describe('action buttons', () => {
   });
 
   it('names the risk where there is one: running twice, no shrinking back, the template that stays', () => {
-    const force = actionButton(ALL[10]!, 0, de).confirm!;
+    const force = button(ALL[10]!, 0, de).confirm!;
     expect(force).toContain('startet StatefulSet uptime-kuma denselben Pod ein zweites Mal');
-    const grow = actionButton(ALL[14]!, 0, en);
+    const grow = button(ALL[14]!, 0, en);
     expect(grow.label).toBe('Grow to 63Gi');
     expect(grow.confirm).toBe(
       "Grow PVC monitoring/data-prom-0 from 50Gi to 63Gi? A volume cannot be shrunk afterwards. StatefulSet prom's volumeClaimTemplates keep the old size: change them wherever you manage them.",
     );
-    expect(actionButton(ALL[8]!, 0, de)).toMatchObject({
+    expect(button(ALL[8]!, 0, de)).toMatchObject({
       label: 'Neu ausstellen',
       icon: 'ribbon-outline',
     });
-    expect(actionButton(ALL[9]!, 0, de).confirm).toBe(
+    expect(button(ALL[9]!, 0, de).confirm).toBe(
       '2 beendete Pods in default löschen? Nur Pods, die nicht mehr laufen. Ihre Logs gehen damit verloren.',
     );
-    expect(actionButton(ALL[4]!, 0, de)).toMatchObject({
+    expect(button(ALL[4]!, 0, de)).toMatchObject({
       label: 'Job löschen',
       icon: 'trash-outline',
       confirm:
         'Den fehlgeschlagenen Job default/nightly-29929020 samt Pods löschen, wie kubectl delete job? Seine Logs gehen damit verloren. Ein CronJob bleibt und läuft nach Plan weiter.',
     });
-    expect(
-      actionButton({ type: 'cleanup-pods', namespace: 'default', pods: ['a'] }, 0, en).confirm,
-    ).toBe('Delete one finished pod in default? It no longer runs. Its logs go with it.');
+    expect(button({ type: 'cleanup-pods', namespace: 'default', pods: ['a'] }, 0, en).confirm).toBe(
+      'Delete one finished pod in default? It no longer runs. Its logs go with it.',
+    );
   });
 
   it('has no em or en dashes in the new texts', () => {
