@@ -316,6 +316,27 @@ describe('the issue actions (target from the issue, never from the request)', ()
     ]);
   });
 
+  it('deletes only the pods the agent saw, never a new one under the same name', async () => {
+    const { kube, actions } = service({
+      type: 'cleanup-pods',
+      namespace: 'default',
+      pods: ['a', 'db-0'],
+      uids: ['u-a', 'u-old'],
+    });
+    const remove = kube.delete.bind(kube);
+    kube.delete = async (path, opts) => {
+      await remove(path, opts);
+      if (path.endsWith('/db-0')) {
+        throw new KubeError(409, 'the UID in the precondition (u-old) does not match the UID in record (u-new)');
+      }
+    };
+    expect(de(await actions.run('x/issue', 'cleanup-pods'))).toEqual({ done: '1 Pod in default gelöscht.' });
+    expect(kube.writes().map((w) => w.body)).toEqual([
+      { preconditions: { uid: 'u-a' } },
+      { preconditions: { uid: 'u-old' } },
+    ]);
+  });
+
   it('job-delete deletes the failed Job with its pods, only the one with the uid the agent saw', async () => {
     const { kube, actions } = service({
       type: 'job-delete',
@@ -338,12 +359,17 @@ describe('the issue actions (target from the issue, never from the request)', ()
       type: 'force-delete-terminating',
       namespace: 'monitoring',
       pod: 'uptime-kuma-0',
+      uid: 'u-1',
       node: 'rke2-node-2',
       statefulSet: 'uptime-kuma',
     });
     await actions.run('x/issue', 'force-delete-terminating');
     expect(kube.writes()).toEqual([
-      { method: 'DELETE', path: '/api/v1/namespaces/monitoring/pods/uptime-kuma-0', body: { gracePeriodSeconds: 0 } },
+      {
+        method: 'DELETE',
+        path: '/api/v1/namespaces/monitoring/pods/uptime-kuma-0',
+        body: { gracePeriodSeconds: 0, preconditions: { uid: 'u-1' } },
+      },
     ]);
   });
 

@@ -394,6 +394,15 @@ function serveStatic(
 
 const logger = new Logger('http');
 
+/** The request target as a URL; null for one that is none (`GET //`), which must not count as an error of ours. */
+function parseTarget(target = '/'): URL | null {
+  try {
+    return new URL(target, 'http://agent');
+  } catch {
+    return null;
+  }
+}
+
 export function createHttpHandler(options: HttpOptions): Handler {
   const compiled = options.routes.map(compile);
   const root = options.webRoot ? normalize(options.webRoot) : null;
@@ -411,7 +420,10 @@ export function createHttpHandler(options: HttpOptions): Handler {
   };
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? '/', 'http://agent');
+    const url = parseTarget(req.url);
+    if (!url) {
+      return sendJson(req, res, 400, { statusCode: 400, message: 'Bad request' });
+    }
     const pathname = url.pathname;
     const method = (req.method ?? 'GET').toUpperCase();
     const lang = requestLang(req, options.language);

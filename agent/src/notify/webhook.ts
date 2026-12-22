@@ -1,5 +1,5 @@
 import { Lang, render, Text } from '../i18n/text';
-import type { NotifyPlan, Push } from './format';
+import { clip, NotifyPlan, Push } from './format';
 
 export type WebhookFormat = 'discord' | 'slack' | 'gotify' | 'json';
 
@@ -34,6 +34,12 @@ export function escapeDiscord(text: string): string {
   return text.replace(/[\\*_~`|[\]()<>#@]/g, (c) => `\\${c}`);
 }
 
+/** Cut without leaving a single backslash, which would escape the ellipsis. */
+function clipEscaped(text: string, max: number): string {
+  const cut = clip(text, max);
+  return cut === text ? text : cut.replace(/(\\*)…$/, (_, b: string) => `${b.length % 2 ? b.slice(1) : b}…`);
+}
+
 /** The body each chat service expects. */
 export function webhookBody(
   format: WebhookFormat | 'json-minimal',
@@ -50,8 +56,9 @@ export function webhookBody(
         allowed_mentions: { parse: [] },
         embeds: [
           {
-            title: escapeDiscord(push.title),
-            description: escapeDiscord(push.body),
+            // Discord's limits, after escaping; past them it refuses the whole message.
+            title: clipEscaped(escapeDiscord(push.title), 256),
+            description: clipEscaped(escapeDiscord(push.body), 4096),
             color: push.priority >= 5 ? 0xff5c6c : push.priority >= 3 ? 0xf2b33d : 0x3dd9b4,
           },
         ],

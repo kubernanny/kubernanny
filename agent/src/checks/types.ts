@@ -45,8 +45,16 @@ export type IssueAction =
   /** The failed Job the issue names (a CronJob's last run, or a Job without owner); `uid` so a newer Job of the same name is never hit. */
   | { type: 'job-delete'; namespace: string; job: string; uid: string }
   | { type: 'reconcile-now'; kind: ReconcileKind; namespace: string; name: string }
-  | { type: 'cleanup-pods'; namespace: string; pods: string[] }
-  | { type: 'force-delete-terminating'; namespace: string; pod: string; node: string; statefulSet?: string }
+  /** `uids`: of `pods`, in the same order, so a new pod under an old name is never hit. */
+  | { type: 'cleanup-pods'; namespace: string; pods: string[]; uids?: string[] }
+  | {
+      type: 'force-delete-terminating';
+      namespace: string;
+      pod: string;
+      uid?: string;
+      node: string;
+      statefulSet?: string;
+    }
   | { type: 'longhorn-backup'; namespace: string; volume: string; label: string }
   | { type: 'velero-backup'; namespace: string; schedule: string }
   | { type: 'argocd-terminate-op'; namespace: string; app: string }

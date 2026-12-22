@@ -330,6 +330,7 @@ export class E2eService {
       await this.notifier.securityAlert(device.name, [{ kind: 'devicePaired' }]);
       return seal(200, json({ deviceId: device.id, cluster: this.config.clusterName }));
     } catch (err) {
+      this.pairing.restore(code);
       return seal(
         503,
         error('PAIRING_UNAVAILABLE', err instanceof Error ? raw(err.message) : t('error.deviceNotSaved'), lang),

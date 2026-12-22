@@ -66,6 +66,7 @@ export function terminalQr(link: string): string {
   return lines.join('\n');
 }
 
+const normalize = (typed: string) => typed.trim().toUpperCase().replace(/[\s-]/g, '');
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
 export interface PairingLinks {
@@ -92,6 +93,8 @@ export interface PairingLinks {
 export class PairingService {
   private readonly logger = new Logger(PairingService.name);
   private current: { hash: Buffer; expires: number } | null = null;
+  /** The code redeemed last, until its device is saved. */
+  private used: { hash: Buffer; expires: number } | null = null;
   /** Times of recent wrong attempts, oldest first. */
   private failures: number[] = [];
   private warnedAt = -Infinity;
@@ -119,11 +122,12 @@ export class PairingService {
    * between the code's owner and the pairing.
    */
   redeem(candidate: string, now = Date.now()): RedeemResult {
-    const code = candidate.trim().toUpperCase().replace(/[\s-]/g, '');
+    const code = normalize(candidate);
     if (this.current && now > this.current.expires) {
       this.current = null;
     }
     if (this.current && this.matches(code)) {
+      this.used = this.current;
       this.current = null;
       this.failures = [];
       return 'ok';
@@ -143,6 +147,18 @@ export class PairingService {
     // Bounded: only the window's attempts are kept, and they cost one comparison each.
     this.failures = this.failures.slice(-MAX_FAILURES_PER_WINDOW - 1);
     return 'throttled';
+  }
+
+  /**
+   * The device that redeemed the last code could not be saved: the code works
+   * again, unless a newer one has been issued since. Only for the caller that
+   * got `ok`; until then the code is used up, so two devices never share one.
+   */
+  restore(candidate: string): void {
+    if (this.used && timingSafeEqual(digest(normalize(candidate)), this.used.hash)) {
+      this.current ??= this.used;
+      this.used = null;
+    }
   }
 
   private matches(code: string): boolean {

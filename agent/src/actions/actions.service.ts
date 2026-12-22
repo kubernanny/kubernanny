@@ -12,6 +12,7 @@ import { Condition, IssueAction, IssueActionType, ReconcileKind, SyncOptions, Wo
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../http/errors';
 import { t, Text } from '../i18n/text';
 import { KubeClient, KubeError } from '../kube/kube-client';
+import { podLogTail } from '../kube/pod-log';
 import { Logger } from '../logger';
 import { RERUN_LABEL } from '../modules/core/workloads';
 import { SettingsService } from '../settings/settings.service';
@@ -113,7 +114,7 @@ function describeOptions(o: SyncOptions): string {
     .filter(Boolean)
     .join(', ');
 }
-/** The newest part of a pod's log the app shows: Kubernetes cuts it (`limitBytes`), and the client refuses anything larger. */
+/** The newest part of a pod's log the app shows. */
 export const LOG_LIMIT_BYTES = 256 * 1024;
 
 /**
@@ -227,12 +228,15 @@ export class ActionsService {
         break;
       case 'cleanup-pods': {
         let deleted = 0;
-        for (const pod of action.pods) {
-          // A pod gone meanwhile is fine; the admission policy refuses one that is not finished.
-          await this.kube.delete(`/api/v1/namespaces/${enc(action.namespace)}/pods/${enc(pod)}`).then(
+        for (const [i, pod] of action.pods.entries()) {
+          // A pod gone meanwhile is fine, and so is a new one under its name (409): that one stays.
+          // The admission policy refuses one that is not finished.
+          const uid = action.uids?.[i];
+          const path = `/api/v1/namespaces/${enc(action.namespace)}/pods/${enc(pod)}`;
+          await this.kube.delete(path, uid ? { preconditions: { uid } } : {}).then(
             () => deleted++,
             (err: unknown) => {
-              if (!(err instanceof KubeError && err.status === 404)) {
+              if (!(err instanceof KubeError && (err.status === 404 || err.status === 409))) {
                 throw err;
               }
             },
@@ -244,6 +248,8 @@ export class ActionsService {
       case 'force-delete-terminating':
         await this.kube.delete(`/api/v1/namespaces/${enc(action.namespace)}/pods/${enc(action.pod)}`, {
           gracePeriodSeconds: 0,
+          // Only the stuck pod: a StatefulSet's replacement has the same name.
+          ...(action.uid ? { preconditions: { uid: action.uid } } : {}),
         });
         done = t('action.done.forceDelete', { pod: action.pod });
         break;
@@ -643,16 +649,14 @@ export class ActionsService {
     this.logger.log(
       `logs of ${action.namespace}/${action.pod} read by "${who?.name ?? 'unknown'}" (${who?.id ?? '-'})`,
     );
-    const params = new URLSearchParams({ tailLines: '300', timestamps: 'true', limitBytes: String(LOG_LIMIT_BYTES) });
-    if (action.container) {
-      params.set('container', action.container);
-    }
-    if (action.previous) {
-      params.set('previous', 'true');
-    }
-    const text = await this.kube.text(
-      `/api/v1/namespaces/${enc(action.namespace)}/pods/${enc(action.pod)}/log?${params}`,
-      2 * LOG_LIMIT_BYTES,
+    const text = await podLogTail(
+      this.kube,
+      `/api/v1/namespaces/${enc(action.namespace)}/pods/${enc(action.pod)}/log`,
+      {
+        ...(action.container ? { container: action.container } : {}),
+        ...(action.previous ? { previous: 'true' } : {}),
+      },
+      { lines: 300, keep: LOG_LIMIT_BYTES },
     );
     return { pod: action.pod, container: action.container, previous: action.previous ?? false, text };
   }

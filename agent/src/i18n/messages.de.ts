@@ -709,6 +709,7 @@ export const de = {
   'push.minimal.titleNew': (p: { cluster: string }) => `${p.cluster}: Neue Probleme`,
   'push.minimal.body': (p: { parts: string[] }) => `${p.parts.join(', ')}. Details in Kubernanny.`,
   'push.resolvedLine': (p: { title: string }) => `✅ behoben: ${p.title}`,
+  'push.more': (p: { n: number }) => `… und ${p.n} weitere`,
   'push.title.resolved': (p: { cluster: string; n: number }) =>
     `${p.cluster}: ${p.n === 1 ? 'Problem behoben' : `${p.n} Probleme behoben`}`,
   'push.title.many': (p: { cluster: string; n: number }) => `${p.cluster}: ${p.n} Probleme`,

@@ -41,6 +41,20 @@ describe('pairing codes', () => {
     expect(p.redeem(second, NOW + 3)).toBe('ok');
   });
 
+  it('work again after a device could not be saved, unless replaced or used since', () => {
+    const p = pairing();
+    const first = p.issue(NOW);
+    expect(p.redeem(first, NOW + 1)).toBe('ok');
+    p.restore(first);
+    expect(p.redeem(first, NOW + 2)).toBe('ok');
+    const second = p.issue(NOW + 3);
+    p.restore(first);
+    expect(p.redeem(first, NOW + 4)).toBe('invalid');
+    expect(p.redeem(second, NOW + 5)).toBe('ok');
+    p.restore(first);
+    expect(p.redeem(second, NOW + 6)).toBe('invalid');
+  });
+
   it('throttle guessing, but never the right code', () => {
     const p = pairing();
     const code = p.issue(NOW);

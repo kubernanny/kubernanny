@@ -6,15 +6,16 @@ import type { Detected } from '../discovery/discovery';
 import { ForbiddenError, NotFoundError } from '../http/errors';
 import { t } from '../i18n/text';
 import type { FullPod, Inventory } from '../inventory/inventory';
-import type { KubeClient } from '../kube/kube-client';
+import { type KubeClient, KubeError } from '../kube/kube-client';
+import { podLogTail } from '../kube/pod-log';
 import { Logger } from '../logger';
 import { ServiceHttp } from '../modules/service-proxy';
 import { logSafe } from '../util/log-safe';
 import { LogLine, LogPage, logql, page, PAGE_LINES, parseKubeletLog, parseLoki, WINDOWS } from './log-lines';
 
 const enc = encodeURIComponent;
-/** Bytes read per container from the kubelet: enough for a window, bounded for a pod that logs a lot. */
-const KUBELET_BYTES = 512 * 1024;
+/** The newest lines and bytes read per container from the kubelet: enough for a window, bounded for a pod that logs a lot. */
+const KUBELET_TAIL = { lines: 5000, keep: 512 * 1024 };
 /** At most this many pods are read per request, so a DaemonSet on 50 nodes costs 10 reads, not 50. */
 const MAX_PODS = 10;
 
@@ -208,23 +209,34 @@ export class LogsService {
     }
     const inv = pods ?? this.state().inv.pods.filter((p) => p.metadata.namespace === namespace);
     const all: LogLine[] = [];
+    let failure: unknown;
+    let read = 0;
     for (const name of names) {
       const pod = inv.find((p) => p.metadata.name === name);
       const containers = pod?.spec?.containers?.map((c) => c.name) ?? [undefined];
       for (const container of containers.slice(0, 4)) {
-        const params = new URLSearchParams({
-          timestamps: 'true',
-          sinceSeconds: String(Math.max(1, Math.ceil((Date.now() - from) / 1000))),
-          limitBytes: String(KUBELET_BYTES),
-        });
-        if (container) {
-          params.set('container', container);
+        try {
+          const text = await podLogTail(
+            this.kube,
+            `/api/v1/namespaces/${enc(namespace)}/pods/${enc(name)}/log`,
+            {
+              sinceSeconds: String(Math.max(1, Math.ceil((Date.now() - from) / 1000))),
+              ...(container ? { container } : {}),
+            },
+            KUBELET_TAIL,
+          );
+          read++;
+          all.push(...parseKubeletLog(text, name, containers.length > 1 ? container : undefined));
+        } catch (err) {
+          // A container that has not started (400) or a pod gone meanwhile (404) has no lines to show.
+          if (!(err instanceof KubeError && (err.status === 400 || err.status === 404))) {
+            failure ??= err;
+          }
         }
-        const text = await this.kube
-          .text(`/api/v1/namespaces/${enc(namespace)}/pods/${enc(name)}/log?${params}`, 2 * KUBELET_BYTES)
-          .catch(() => '');
-        all.push(...parseKubeletLog(text, name, containers.length > 1 ? container : undefined));
       }
+    }
+    if (failure && read === 0) {
+      throw failure; // nothing could be read: not the same as "no lines"
     }
     const window = all
       .filter((l) => Date.parse(l.time) <= end && Date.parse(l.time) >= from)

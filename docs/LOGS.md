@@ -23,7 +23,7 @@ Lines are shown with their local time, the pod when there are several, and their
 ## Where the lines come from
 
 - **Loki**, when the agent finds one: `logs.lokiUrl`, else the detected Loki (its `-gateway` service on port 80 when there is one, else the service on 3100). Loki also has the lines of pods that are gone, and searches on its side (`|~ "(?i)…"`). The agent asks for the streams labelled `namespace` and `pod`, which is what Promtail, Grafana Alloy and the Loki Helm chart's defaults use.
-- **The kubelet**, through the API server, without Loki: the running containers' logs since the start of the window (at most 512 KiB per container, at most 10 pods per request). What a restarted container wrote before its last restart is not there; for that, the crash's own "Logs" button reads the previous run.
+- **The kubelet**, through the API server, without Loki: the running containers' logs since the start of the window (at most the newest 5000 lines and 512 KiB per container, at most 10 pods per request). What a restarted container wrote before its last restart is not there; for that, the crash's own "Logs" button reads the previous run.
 
 The app says which source a page came from. With `networkPolicy.egress.enabled`, the agent reaches Loki only in the monitoring namespace (`networkPolicy.monitoringNamespace`); a Loki elsewhere needs `logs.lokiUrl` and an egress rule of your own.
 
