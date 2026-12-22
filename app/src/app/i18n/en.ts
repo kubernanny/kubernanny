@@ -879,6 +879,10 @@ export const en: Dictionary = {
     deviceUnseen: 'paired {{paired}}, not active since the agent started',
     pairAnother: 'Pair another device',
     codeHint: 'Open this on the other device. It works once and is valid for 60 minutes:',
+    scanHint:
+      "Scan this with the Kubernanny app or the other device's camera, or type the code there. It works once, for 60 minutes.",
+    qrLabel: 'QR code with the pairing link',
+    pairingLinks: 'Open as a link',
     newCode: 'Create pairing code',
     removeCluster: 'Remove cluster from the app',
     revokeTitle: 'Remove {{name}}?',

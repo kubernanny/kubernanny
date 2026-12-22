@@ -188,8 +188,8 @@ async function phoneDark(browser, L) {
   await page.waitForTimeout(1500);
   await shot(page, '35-settings');
   await page.locator('app-cluster-form ion-button', { hasText: L.newCode }).click();
-  await page.waitForTimeout(900);
-  await scroll(page, 900);
+  await page.waitForSelector('app-pairing-section svg.qr', { timeout: 10000 });
+  await page.locator('app-pairing-section').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await shot(page, '36-settings-agent-and-pairing');
   await scroll(page, 1800);
   await shot(page, '59-settings-maintenance');

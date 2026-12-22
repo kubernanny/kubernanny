@@ -150,7 +150,7 @@ One picture per screen of Kubernanny, taken from the built-in demo clusters (`DE
 <table>
 <tr>
 <td valign="top" width="33%"><img src="screenshots/35-settings.png" alt="Settings of a cluster"><br><sub>Settings of a cluster</sub></td>
-<td valign="top" width="33%"><img src="screenshots/36-settings-agent-and-pairing.png" alt="Agent info and a pairing code for another device"><br><sub>Agent info and a pairing code for another device</sub></td>
+<td valign="top" width="33%"><img src="screenshots/36-settings-agent-and-pairing.png" alt="Pairing another device: a QR code, the code to type and links"><br><sub>Pairing another device: a QR code, the code to type and links</sub></td>
 <td valign="top" width="33%"><img src="screenshots/98-settings-deadman.png" alt="The dead man's switch in a cluster's push settings: a warning when the agent goes silent"><br><sub>The dead man's switch in a cluster's push settings: a warning when the agent goes silent</sub></td>
 </tr>
 </table>
