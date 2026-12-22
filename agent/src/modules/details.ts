@@ -6,8 +6,8 @@
  * mirrors the object's own state).
  */
 import { type ArgoApplication, isAutomated } from '../checks/argocd.check';
-import type { Certificate } from '../checks/certificates.check';
-import { type CnpgCluster, hasBackup } from '../checks/cnpg.check';
+import { Certificate, renewalOverdue } from '../checks/certificates.check';
+import { type CnpgCluster, hasBackup, hibernated } from '../checks/cnpg.check';
 import type { LonghornVolume } from '../checks/longhorn.check';
 import { ageText, Condition, condition } from '../checks/types';
 import { MessageKey, raw, t, Text } from '../i18n/text';
@@ -81,7 +81,7 @@ export function cnpgDetails(
     const healthy = c.status?.phase === 'Cluster in healthy state';
     const meta: DetailMeta[] = [];
     if (hasBackup(c) || c.status?.lastSuccessfulBackup) {
-      meta.push(backupMeta(Date.parse(c.status?.lastSuccessfulBackup ?? ''), now, maxAgeHours));
+      meta.push(backupMeta(Date.parse(c.status?.lastSuccessfulBackup ?? ''), now, c.backupMaxAgeHours ?? maxAgeHours));
     }
     if (archiving) {
       meta.push(
@@ -90,7 +90,7 @@ export function cnpgDetails(
           : { text: t('detail.cnpg.walFailing'), tone: 'critical' },
       );
     }
-    if (!healthy && c.status?.currentPrimary && c.status.phase) {
+    if (!healthy && !hibernated(c) && c.status?.currentPrimary && c.status.phase) {
       meta.unshift({ text: t('state.cnpgPhase', { s: c.status.phase }), tone: 'warning' });
     }
     const extra = c as CnpgClusterDetail;
@@ -105,9 +105,10 @@ export function cnpgDetails(
       sub: c.status?.currentPrimary
         ? t('detail.cnpg.primary', { pod: c.status.currentPrimary })
         : t('state.cnpgPhase', { s: c.status?.phase ?? '?' }),
-      value: `${ready}/${want}`,
-      tone:
-        ready === 0 && want > 0
+      value: hibernated(c) ? t('detail.cnpg.hibernated') : `${ready}/${want}`,
+      tone: hibernated(c)
+        ? 'muted'
+        : ready === 0 && want > 0
           ? 'critical'
           : archiving?.status === 'False'
             ? 'critical'
@@ -327,13 +328,14 @@ export function certificateDetails(
     .map(({ c, at }): DetailRow => {
       const ready = condition(c.status?.conditions, 'Ready')?.status === 'True';
       const left = at - now.getTime();
+      const overdue = renewalOverdue(c, now) || !ready;
       const tone: Tone = !Number.isFinite(at)
         ? ready
           ? 'muted'
           : 'warning'
-        : left <= 0 || left < criticalDays * 86_400_000
+        : left <= 0 || (overdue && left < criticalDays * 86_400_000)
           ? 'critical'
-          : left < warnDays * 86_400_000 || !ready
+          : (overdue && left < warnDays * 86_400_000) || !ready
             ? 'warning'
             : 'ok';
       const hosts = c.spec?.dnsNames ?? [];

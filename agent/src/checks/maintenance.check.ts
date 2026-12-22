@@ -72,7 +72,7 @@ export function evaluatePdbs(pdbs: Pdb[]): Issue[] {
       continue;
     }
     const healthy = s?.currentHealthy ?? 0;
-    if (healthy < (s?.desiredHealthy ?? 0)) {
+    if (healthy < Math.max(expected, s?.desiredHealthy ?? 0)) {
       continue;
     }
     if (managedByDrainAwareOperator(pdb, pdbs)) {
@@ -118,6 +118,10 @@ export function evaluateHpas(hpas: Hpa[], now: Date = new Date()): Issue[] {
     const id = `hpa/${ns}/${hpa.metadata.name}`;
     const target = hpa.spec?.scaleTargetRef?.name ?? hpa.metadata.name;
     const active = condition(hpa.status?.conditions, 'ScalingActive');
+    if (active?.status === 'False' && active.reason === 'ScalingDisabled') {
+      // Its target is scaled to zero on purpose (by hand, or KEDA while idle).
+      continue;
+    }
     const able = condition(hpa.status?.conditions, 'AbleToScale');
     const limited = condition(hpa.status?.conditions, 'ScalingLimited');
     const blindSince = Date.parse(active?.lastTransitionTime ?? '');

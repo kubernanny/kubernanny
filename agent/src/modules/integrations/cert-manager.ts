@@ -1,10 +1,10 @@
-import { Certificate, evaluateCertificates } from '../../checks/certificates.check';
+import { Certificate, evaluateCertificates, renewalOverdue } from '../../checks/certificates.check';
 import { ageText, condition, Issue } from '../../checks/types';
 import { rawOr, t } from '../../i18n/text';
 import { AcmeChallenge, certificateDetails } from '../details';
 import { Integration } from '../module';
 import { ModuleContext, ModuleResult, Stat } from '../types';
-import { Conditioned } from './util';
+import { Conditioned, optionalList } from './util';
 
 interface Issuer extends Conditioned {
   kind?: string;
@@ -25,7 +25,7 @@ export class CertManagerIntegration extends Integration {
   protected async inspect(ctx: ModuleContext): Promise<ModuleResult> {
     const [certs, issuers, challenges] = await Promise.all([
       ctx.kube.list<Certificate>('/apis/cert-manager.io/v1/certificates'),
-      ctx.kube.list<Issuer>('/apis/cert-manager.io/v1/clusterissuers').catch(() => null),
+      optionalList<Issuer>(ctx, '/apis/cert-manager.io/v1/clusterissuers'),
       ctx.kube.list<AcmeChallenge>('/apis/acme.cert-manager.io/v1/challenges').catch(() => null),
     ]);
     ctx.data.certificates = certs ?? [];
@@ -67,7 +67,10 @@ export class CertManagerIntegration extends Integration {
           host: next.c.spec?.dnsNames?.[0] ?? next.c.metadata.name,
           age: ageText(next.t - ctx.now.getTime()),
         }),
-        tone: next.t - ctx.now.getTime() < ctx.config.certWarnDays * 86_400_000 ? 'warning' : 'ok',
+        tone:
+          next.t - ctx.now.getTime() < ctx.config.certWarnDays * 86_400_000 && renewalOverdue(next.c, ctx.now)
+            ? 'warning'
+            : 'ok',
       });
     }
     const details = certificateDetails(

@@ -63,7 +63,7 @@ rules:
     resources: [plans]
     verbs: [get, list]
   - apiGroups: [velero.io]
-    resources: [backups]
+    resources: [backups, schedules]
     verbs: [get, list]
   - apiGroups: [kustomize.toolkit.fluxcd.io]
     resources: [kustomizations]

@@ -19,6 +19,8 @@ interface Stored {
   v: 1;
   /** Issue id -> severity (w, c) and the title it was sent with. Oldest first. */
   issues: Record<string, { s: 'w' | 'c'; t: Text }>;
+  /** The week the last weekly report was sent for. */
+  week?: string;
 }
 
 /**
@@ -26,7 +28,7 @@ interface Stored {
  * and bytes by dropping the oldest. Titles are message keys with their
  * parameters, so a restart in another LANGUAGE still says "resolved" right.
  */
-export function serializeNotified(pushed: ReadonlyMap<string, Pushed>): string {
+export function serializeNotified(pushed: ReadonlyMap<string, Pushed>, week: string | null = null): string {
   let entries = [...pushed].slice(-MAX_NOTIFIED);
   for (;;) {
     const stored: Stored = {
@@ -34,6 +36,7 @@ export function serializeNotified(pushed: ReadonlyMap<string, Pushed>): string {
       issues: Object.fromEntries(
         entries.map(([id, p]) => [id, { s: p.severity === 'critical' ? 'c' : 'w', t: p.title }]),
       ),
+      ...(week ? { week } : {}),
     };
     const text = JSON.stringify(stored);
     if (text.length <= MAX_NOTIFIED_BYTES || entries.length === 0) {
@@ -63,6 +66,16 @@ export function parseNotified(text: string | undefined): Map<string, Pushed> {
   return out;
 }
 
+/** The week of the last weekly report; null when none is stored. */
+export function parseReportWeek(text: string | undefined): string | null {
+  try {
+    const week = (JSON.parse(text ?? '') as Partial<Stored> | null)?.week;
+    return typeof week === 'string' && week.length <= 32 ? week : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Which issues were already pushed, kept in the ConfigMap `kubernanny-settings`
  * (key `notified`), so a restart neither sends "opened" again for an issue
@@ -73,6 +86,8 @@ export class NotifiedStore {
   private readonly logger = new Logger('notify');
   private readonly writes = new Serial();
   private lastWritten: string | null = null;
+  /** The week the weekly report was last sent for: a restart on report day must not send it again. */
+  reportWeek: string | null = null;
 
   constructor(
     private readonly config: Config,
@@ -87,6 +102,7 @@ export class NotifiedStore {
     try {
       const cm = await this.kube.get<{ data?: Record<string, string> }>(`${this.path}/${SETTINGS_CONFIGMAP}`);
       this.lastWritten = cm.data?.[NOTIFIED_KEY] ?? null;
+      this.reportWeek ??= parseReportWeek(this.lastWritten ?? undefined);
       return parseNotified(cm.data?.[NOTIFIED_KEY]);
     } catch (err) {
       if (!(err instanceof KubeError && err.status === 404)) {
@@ -100,7 +116,7 @@ export class NotifiedStore {
 
   /** Writes the current state; skipped when it did not change. Never throws: losing it costs a repeated message at most. */
   save(pushed: ReadonlyMap<string, Pushed>): Promise<void> {
-    const text = serializeNotified(pushed);
+    const text = serializeNotified(pushed, this.reportWeek);
     return this.writes.run(async () => {
       if (text === this.lastWritten) {
         return;

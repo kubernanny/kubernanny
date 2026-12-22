@@ -39,7 +39,16 @@ describe('planNotifications', () => {
     const plan = planNotifications(pushed, [issue('a', 'critical', minutesAgo(20))], NOW, AFTER);
     expect(plan.opened).toEqual([]);
     expect(plan.escalated.map((i) => i.id)).toEqual(['a']);
-    expect(plan.resolved).toEqual([{ id: 'gone', title: raw('T gone') }]);
+    // One run without it is not "resolved" yet; staying away for three minutes is.
+    expect(plan.resolved).toEqual([]);
+    const gone = new Map<string, number>();
+    const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+    expect(planNotifications(pushed, [], at(0), AFTER, gone).resolved).toEqual([]);
+    expect(planNotifications(pushed, [issue('gone', 'critical', minutesAgo(20))], at(2), AFTER, gone).resolved).toEqual(
+      [],
+    );
+    expect(planNotifications(pushed, [], at(4), AFTER, gone).resolved).toEqual([{ id: 'a', title: raw('T a') }]);
+    expect(planNotifications(pushed, [], at(7), AFTER, gone).resolved.map((r) => r.id)).toEqual(['a', 'gone']);
   });
 
   it('never pushes hints', () => {

@@ -134,12 +134,13 @@ function cnpgRows(
     }
     const lastOk = Date.parse(c.status?.lastSuccessfulBackup ?? '');
     const ageMs = Number.isFinite(lastOk) ? now - lastOk : null;
-    let state = ageState(ageMs, maxAgeHours, 'warning');
+    const limit = c.backupMaxAgeHours ?? maxAgeHours;
+    let state = ageState(ageMs, limit, 'warning');
     let note: Text | undefined =
       ageMs === null
         ? t('backups.note.none')
         : state !== 'ok'
-          ? t('backups.note.overdue', { hours: maxAgeHours })
+          ? t('backups.note.overdue', { hours: limit })
           : undefined;
     // Without WAL archiving a restore loses everything since the last base backup: the check calls it critical.
     if (condition(c.status?.conditions, 'ContinuousArchiving')?.status === 'False') {
@@ -282,7 +283,7 @@ function etcdRow(snapshots: EtcdSnapshot[], now: number, maxAgeHours: number): B
   };
 }
 
-function veleroRows(backups: VeleroBackup[], now: number, maxAgeHours: number): BackupRow[] {
+function veleroRows(backups: VeleroBackup[], now: number, limitOf: (schedule: string) => number): BackupRow[] {
   const rows: BackupRow[] = [];
   const completedAt = (b: VeleroBackup) =>
     Date.parse(b.status?.completionTimestamp ?? b.metadata.creationTimestamp ?? '');
@@ -300,9 +301,9 @@ function veleroRows(backups: VeleroBackup[], now: number, maxAgeHours: number): 
     if (phase === 'Failed' || phase === 'PartiallyFailed') {
       state = phase === 'Failed' ? 'critical' : 'warning';
       note = t('backups.note.lastFailed');
-    } else if (schedule !== MANUAL && Number.isFinite(newestAge) && newestAge > maxAgeHours * H) {
+    } else if (schedule !== MANUAL && Number.isFinite(newestAge) && newestAge > limitOf(schedule) * H) {
       state = 'warning';
-      note = t('backups.note.overdue', { hours: maxAgeHours });
+      note = t('backups.note.overdue', { hours: limitOf(schedule) });
     }
     const location = newest.spec?.storageLocation;
     rows.push({
@@ -334,9 +335,12 @@ export function buildBackups(data: RunData, now: Date, maxAgeHours: number): Bac
   // An install without RKE2/k3s snapshots (or with the etcd check off) has no etcd row at all.
   const etcd = data.etcdSnapshots ? [etcdRow(data.etcdSnapshots, at, maxAgeHours)] : [];
   const order: Record<BackupKind, number> = { cnpg: 0, longhorn: 1, etcd: 2, velero: 3 };
-  const rows = [...cnpg.rows, ...longhorn.rows, ...etcd, ...veleroRows(data.veleroBackups ?? [], at, maxAgeHours)].sort(
-    (a, b) => RANK[a.state] - RANK[b.state] || order[a.kind] - order[b.kind] || a.id.localeCompare(b.id),
-  );
+  const rows = [
+    ...cnpg.rows,
+    ...longhorn.rows,
+    ...etcd,
+    ...veleroRows(data.veleroBackups ?? [], at, data.veleroLimit ?? (() => maxAgeHours)),
+  ].sort((a, b) => RANK[a.state] - RANK[b.state] || order[a.kind] - order[b.kind] || a.id.localeCompare(b.id));
   return {
     maxAgeHours,
     rows,

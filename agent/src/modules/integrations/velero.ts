@@ -1,9 +1,10 @@
+import { backupLimitHours } from '../../checks/backup-schedule';
 import { ageText, Condition, Issue, IssueAction } from '../../checks/types';
 import { raw, rawOr, t } from '../../i18n/text';
 import { listSection, sections } from '../details';
 import { Integration } from '../module';
 import { DetailMeta, DetailRow, ModuleContext, ModuleResult, Stat } from '../types';
-import { Conditioned } from './util';
+import { Conditioned, optionalList } from './util';
 
 export interface VeleroBackup extends Conditioned {
   spec?: { storageLocation?: string };
@@ -18,6 +19,31 @@ export interface VeleroBackup extends Conditioned {
   };
 }
 
+export interface VeleroSchedule {
+  metadata: { name: string; namespace?: string };
+  spec?: { schedule?: string };
+}
+
+/**
+ * How old the newest backup of a schedule may be, in hours: from its cron
+ * expression. No limit for a schedule that no longer exists (its backups stay
+ * until they expire). The configured limit for all when the schedules cannot
+ * be read (null: a chart older than the agent).
+ */
+export function veleroLimits(
+  schedules: VeleroSchedule[] | null,
+  configured: number,
+  now: Date,
+): (schedule: string) => number {
+  if (!schedules) {
+    return () => configured;
+  }
+  const byName = new Map(
+    schedules.map((s) => [s.metadata.name, backupLimitHours([s.spec?.schedule], configured, now)]),
+  );
+  return (schedule) => byName.get(schedule) ?? Infinity;
+}
+
 /** The key of backups made by hand, without a schedule. Part of issue ids, so it never changes with the language. */
 export const MANUAL = '(manuell)';
 
@@ -26,9 +52,16 @@ export class VeleroIntegration extends Integration {
   override readonly actions = ['velero-backup'] as const;
   readonly reads = [
     { group: 'velero.io', resource: 'backups', why: 'phase and age of the newest backup per schedule' },
+    { group: 'velero.io', resource: 'schedules', why: 'how often each schedule runs: how old its last backup may be' },
   ];
   protected async inspect(ctx: ModuleContext): Promise<ModuleResult> {
-    const backups = (await ctx.kube.list<VeleroBackup>('/apis/velero.io/v1/backups')) ?? [];
+    const [found, schedules] = await Promise.all([
+      ctx.kube.list<VeleroBackup>('/apis/velero.io/v1/backups'),
+      optionalList<VeleroSchedule>(ctx, '/apis/velero.io/v1/schedules'),
+    ]);
+    const backups = found ?? [];
+    const limitOf = veleroLimits(schedules, ctx.config.backupMaxAgeHours, ctx.now);
+    ctx.data.veleroLimit = limitOf;
     ctx.data.veleroBackups = backups;
     const bySchedule = newestBySchedule(backups);
     const issues: Issue[] = [];
@@ -91,7 +124,7 @@ export class VeleroIntegration extends Integration {
           ),
           actions: now,
         });
-      } else if (schedule !== MANUAL && Number.isFinite(at) && age > ctx.config.backupMaxAgeHours * 3_600_000) {
+      } else if (schedule !== MANUAL && Number.isFinite(at) && age > limitOf(schedule) * 3_600_000) {
         issues.push({
           id: `velero/${schedule}`,
           check: 'cnpg',

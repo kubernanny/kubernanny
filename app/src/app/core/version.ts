@@ -6,7 +6,7 @@
 export const KNOWN_AGENT_VERSION = '0.9.0'; // x-release-please-version
 
 export const UPGRADE_COMMAND =
-  'helm upgrade kubernanny oci://ghcr.io/kubernanny/charts/kubernanny -n kubernanny --reuse-values';
+  'helm upgrade kubernanny oci://ghcr.io/kubernanny/charts/kubernanny -n kubernanny --reset-then-reuse-values';
 
 /** Compares dotted versions numerically ("0.10.0" > "0.9.1"); pre-release suffixes are ignored. */
 export function olderThan(version: string, than: string): boolean {

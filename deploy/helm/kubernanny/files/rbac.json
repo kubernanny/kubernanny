@@ -258,7 +258,8 @@
       {
         "group": "velero.io",
         "resources": [
-          "backups"
+          "backups",
+          "schedules"
         ],
         "verbs": [
           "get",

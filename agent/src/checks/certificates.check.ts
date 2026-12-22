@@ -13,6 +13,19 @@ export interface CertificateOptions {
   criticalDays: number;
 }
 
+/** How long past its planned time a renewal may take before it counts as failing. */
+const RENEWAL_GRACE_MS = 3_600_000;
+
+/**
+ * Whether cert-manager should have renewed it by now. Days left alone do not
+ * say that: a certificate that lives six days is always close to its end, and
+ * healthy as long as its renewal is still ahead.
+ */
+export function renewalOverdue(cert: Certificate, now: Date): boolean {
+  const renewal = Date.parse(cert.status?.renewalTime ?? '');
+  return !Number.isFinite(renewal) || now.getTime() - renewal > RENEWAL_GRACE_MS;
+}
+
 export function evaluateCertificates(certs: Certificate[], now: Date, opts: CertificateOptions): Issue[] {
   const issues: Issue[] = [];
   for (const cert of certs) {
@@ -60,7 +73,7 @@ export function evaluateCertificates(certs: Certificate[], now: Date, opts: Cert
       continue;
     }
 
-    if (Number.isFinite(notAfter) && left < opts.warnDays * 86_400_000) {
+    if (Number.isFinite(notAfter) && left < opts.warnDays * 86_400_000 && renewalOverdue(cert, now)) {
       issues.push({
         id,
         check: 'certificates',

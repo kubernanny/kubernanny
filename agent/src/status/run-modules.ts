@@ -1,5 +1,6 @@
 import { CheckStatus, Issue, Severity, worst } from '../checks/types';
 import { Detected } from '../discovery/discovery';
+import { startingWorkloads } from '../discovery/starting';
 import { explainIssue } from '../explain/explain';
 import { errorText, raw, t, Text } from '../i18n/text';
 import type { Inventory, InventoryKind } from '../inventory/inventory';
@@ -30,16 +31,32 @@ function staleError(inv: Inventory, uses: readonly InventoryKind[]): Text | unde
 export interface ModuleOutcome {
   view: ModuleView;
   issues: Issue[];
+  /** The module threw: `issues` are those of its last good run. */
+  failed?: boolean;
 }
 
 type ActionFilter = Parameters<CoreCheck['run']>[1];
 
-/** A module that throws is reported as "not checkable" with its error; the run goes on. */
-async function safe(fn: () => Promise<ModuleResult>): Promise<ModuleResult & { error?: Text }> {
+/**
+ * A module that throws is reported as "not checkable" with its error; the run
+ * goes on. It keeps the issues of its last good run: one failed read must not
+ * look as if everything it had found were resolved.
+ */
+async function safe(
+  ctx: ModuleContext,
+  id: string,
+  fn: () => Promise<ModuleResult>,
+): Promise<ModuleResult & { failed?: boolean }> {
   try {
     return await fn();
   } catch (err) {
-    return { issues: [], stats: [], summary: t('module.checkFailed'), error: errorText(err) };
+    return {
+      issues: ctx.lastIssues?.get(id) ?? [],
+      stats: [],
+      summary: t('module.checkFailed'),
+      error: errorText(err),
+      failed: true,
+    };
   }
 }
 
@@ -73,7 +90,12 @@ function workloadSummary(workloads: { kind: string }[], ready: number, total: nu
   return ready === total ? t('workloadHealth.ready', { n: ready }) : t('workloadHealth.partial', { ready, total });
 }
 
-function readinessStatus(items: { ready: number; desired: number }[]): CheckStatus {
+function readinessStatus(
+  inv: Inventory,
+  workloads: { namespace: string; kind: string; name: string; ready: number; desired: number }[],
+): CheckStatus {
+  const starting = startingWorkloads(inv);
+  const items = workloads.filter((w) => !starting.has(`${w.namespace}/${w.kind}/${w.name}`));
   if (items.some((w) => w.desired > 0 && w.ready === 0)) {
     return 'critical';
   }
@@ -89,20 +111,21 @@ export async function runComponent(
 ): Promise<ModuleOutcome> {
   const total = d.workloads.reduce((s, w) => s + w.desired, 0);
   const ready = d.workloads.reduce((s, w) => s + Math.min(w.ready, w.desired), 0);
-  const ran: ModuleResult & { error?: Text } = integration
-    ? await safe(() => integration.run(ctx, d, allowed))
+  const ran: ModuleResult & { failed?: boolean } = integration
+    ? await safe(ctx, d.entry.id, () => integration.run(ctx, d, allowed))
     : { issues: [], stats: componentStats(ctx.inv, d), summary: workloadSummary(d.workloads, ready, total) };
   const result = ran.error ? ran : { ...ran, error: staleError(ctx.inv, COMPONENT_USES) };
   const status: CheckStatus = result.error
     ? 'error'
     : worst([
         ...result.issues.map((i) => i.severity),
-        ...([readinessStatus(d.workloads)].filter((s) => s !== 'ok') as Severity[]),
+        ...([readinessStatus(ctx.inv, d.workloads)].filter((s) => s !== 'ok') as Severity[]),
       ]);
   // The integration's own objects first, then what every component has: pods, resources, volumes.
   const details = [...(result.details ?? []), ...componentDetails(ctx.inv, ctx.data, d, ctx.now)];
   return {
     issues: result.issues,
+    ...(ran.failed ? { failed: true } : {}),
     view: {
       id: d.entry.id,
       name: raw(d.entry.name),
@@ -140,10 +163,11 @@ export async function runCoreCheck(
   check: CoreCheck,
   allowed: ActionFilter,
 ): Promise<ModuleOutcome> {
-  const ran = await safe(() => check.run(ctx, allowed));
+  const ran = await safe(ctx, check.id, () => check.run(ctx, allowed));
   const result = ran.error ? ran : { ...ran, error: staleError(ctx.inv, check.uses) };
   return {
     issues: result.issues,
+    ...(ran.failed ? { failed: true } : {}),
     view: {
       id: check.id,
       name: check.name,

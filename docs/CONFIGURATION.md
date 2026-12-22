@@ -4,12 +4,13 @@ Kubernanny needs no configuration to run: install it, read the log, scan the cod
 
 ## Helm values
 
-Chart: `oci://ghcr.io/kubernanny/charts/kubernanny` (source: `deploy/helm/kubernanny`). Set only what differs from the defaults; how to keep that in Git, with Argo CD or Flux: [GITOPS.md](GITOPS.md).
+Chart: `oci://ghcr.io/kubernanny/charts/kubernanny` (source: `deploy/helm/kubernanny`). Set only what differs from the defaults; how to keep that in Git, with Argo CD or Flux: [GITOPS.md](GITOPS.md). The chart checks the names and types of what you set (`values.schema.json`), so a misspelled value fails the install instead of being ignored.
 
 | Value | Default | Effect |
 |---|---|---|
 | `clusterName` | `homelab` | Shown in the app and every notification |
 | `image.repository` / `image.tag` | `ghcr.io/kubernanny/agent` / appVersion | Leave the tag alone: the permissions in the chart belong to that version |
+| `image.pullPolicy` / `imagePullSecrets` | `IfNotPresent` / `[]` | For a mirror of the image in a private registry: `imagePullSecrets: [{ name: … }]` |
 | `publicUrl` | `""` | Address the app uses, for pairing links. Defaults to `https://<ingress.host>` when the ingress is on |
 | `notifications.ntfyUrl` | `""` | ntfy topic URL |
 | `notifications.webhookUrl` | `""` | Discord, Slack, Gotify or any JSON endpoint |
@@ -19,7 +20,11 @@ Chart: `oci://ghcr.io/kubernanny/charts/kubernanny` (source: `deploy/helm/kubern
 | `notifications.detail` | `full` | `minimal`: only the cluster name and counts leave the cluster (for ntfy.sh and other public services) |
 | `checks.intervalSeconds` | `60` | |
 | `checks.certWarnDays` / `certCriticalDays` | `14` / `3` | |
-| `checks.backupMaxAgeHours` | `26` | CNPG and Velero; critical at twice |
+| `checks.backupMaxAgeHours` | `26` | CNPG and Velero; critical at twice. A schedule rarer than daily gets its own interval plus the same slack |
+| `backupCheck.enabled` | `false` | Proves the CloudNativePG backups: lists the object store and restores into a sandbox namespace ([BACKUP-CHECK.md](BACKUP-CHECK.md)) |
+| `backupCheck.namespace` / `createNamespace` | `kubernanny-restore-test` / `true` | The sandbox namespace, and whether the chart creates it |
+| `backupCheck.targets` | `[]` | The databases to check; keys in [BACKUP-CHECK.md](BACKUP-CHECK.md) |
+| `backupCheck.barmanImage` / `timeoutMinutes` / `successHint` | the plugin sidecar image / `60` / `false` | Image of the catalog job, the time a restore may take, and whether a passed check shows as a hint |
 | `checks.disabled` | `[]` | Modules switched off for good by id, e.g. `[argocd, loki]` (ids in [CHECKS.md](CHECKS.md) and [COMPONENTS.md](COMPONENTS.md), e.g. `rook-ceph`, `traefik`, `ingress-nginx`, `kyverno`, `gatekeeper`, `trivy`, `node-clocks`, `image-updates`): not run, and no RBAC to read them. `notifications` switches all notifications off. The app cannot switch these on. |
 | `actions.disabled` | `[]` | Action types switched off for good: `restart`, `argocd-sync`, `argocd-refresh`, `cnpg-backup`, `longhorn-backup`, `velero-backup`, `reconcile-now`, `uncordon`, `cleanup-pods`, `job-delete`, `logs`, and the opt-in `argocd-rollback`, `job-rerun`, `force-delete-terminating`, `argocd-terminate-op`, `argocd-sync-prune`, `argocd-sync-replace`, `pvc-expand`, `statefulset-recreate`. A permission is dropped once no enabled action of an enabled module needs it (`argocd-sync`, `argocd-refresh` and an enabled `argocd-rollback` or `argocd-terminate-op` share `patch` on Applications; `cleanup-pods` and `force-delete-terminating` share `delete` on pods). |
 | `actions.enabled` | `[]` | Action types that are off until named here, each because its permission reaches further than the action if the agent pod were compromised ([SECURITY.md](SECURITY.md)): `argocd-rollback` (roll a manual-sync, single-source Argo CD app back to an earlier deployment from its history, from the Argo CD sheet, also when no issue is open; every rollback is announced), `job-rerun` (run a failed Job again: needs `create` on Jobs), `force-delete-terminating` (force-delete a pod stuck in Terminating on a NotReady or vanished node), `argocd-terminate-op` (end an Argo CD sync running for over 30 minutes), `argocd-sync-prune` (a sync may delete what is no longer in Git, after listing each resource and asking twice), `argocd-sync-replace` (a sync Kubernetes refused may replace the objects instead of patching them; fields other managers set are lost), `pvc-expand` (grow an almost full volume by a quarter; cannot be undone), `statefulset-recreate` (when Kubernetes refuses a change to a StatefulSet an Argo CD app manages, delete it without its pods and sync the app, which creates it anew: needs `delete` on StatefulSets, held to that by the admission policy) and `config-change-hint` (no button: lets the crash loop's restart offer check whether a ConfigMap of the environment changed after the start; needs `get` on ConfigMaps cluster-wide). The Argo CD ones add no RBAC verb (the same `patch` as a sync) but render an extra branch of the admission policy. `actions.disabled` and `rbac.allowActions: false` win; the app can switch them off but never on. Any other id fails the install. Leave it empty unless you need them ([CHECKS.md](CHECKS.md#actions)). |
@@ -107,6 +112,9 @@ The chart sets these; set them yourself with `deploy/install.yaml` or `docker ru
 | `APP_PUSH` | `on` | `off` disables native push for good (Helm `notifications.appPush.enabled`) |
 | `DEADMAN` | `on` | `off` disables the dead man's switch (Helm `notifications.appPush.deadman.enabled`) |
 | `WIDGET_REFRESH_MINUTES` | `60` | silent status push for widgets after this long without other pushes; `0` off, 30 to 1440 otherwise (Helm `notifications.appPush.widgetRefreshMinutes`) |
+| `LOGS_CONTEXT`, `LOGS_BROWSE` | `on`, `off` | Logs around a problem, and of any workload (Helm `logs.context`, `logs.browse`) |
+| `LOKI_URL`, `GRAFANA_URL`, `GRAFANA_LOKI_DATASOURCE` | | Helm `logs.lokiUrl`, `logs.grafanaUrl`, `logs.grafanaLokiDatasource` |
+| `DASHBOARDS`, `DASHBOARDS_URL`, `DASHBOARDS_ONLY`, `GRAFANA_TOKEN` | off | Grafana dashboards in the app (Helm `dashboards.*`); `DASHBOARDS_ONLY` is a comma-separated list of uids |
 | `CUSTOM_COMPONENTS` | | JSON array of your own components (the chart sets it from `customComponents`) |
 | `DISABLED_ACTIONS` | | Comma-separated action types switched off in the deployment. The chart sets it from `actions.disabled`, plus every write action without `rbac.allowActions`. |
 | `ENABLED_ACTIONS` | | Comma-separated opt-in action types (`argocd-rollback`, `job-rerun`, `force-delete-terminating`, `argocd-terminate-op`, `argocd-sync-prune`, `argocd-sync-replace`, `pvc-expand`, `statefulset-recreate`, `config-change-hint`); the chart sets it from `actions.enabled`. Anything else stops the start. `DISABLED_ACTIONS` wins. In demo mode all of them are on. |

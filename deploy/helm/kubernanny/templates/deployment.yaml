@@ -168,39 +168,42 @@ spec:
             - name: DEADMAN
               value: "off"
             {{- end }}
-            {{- if not .Values.logs.context }}
+            {{- /* Values of an older release kept with --reuse-values may lack the newer blocks. */}}
+            {{- $logs := .Values.logs | default dict }}
+            {{- $dashboards := .Values.dashboards | default dict }}
+            {{- if not (dig "context" true $logs) }}
             - name: LOGS_CONTEXT
               value: "off"
             {{- end }}
-            {{- if .Values.logs.browse }}
+            {{- if $logs.browse }}
             - name: LOGS_BROWSE
               value: "on"
             {{- end }}
-            {{- with .Values.logs.lokiUrl }}
+            {{- with $logs.lokiUrl }}
             - name: LOKI_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.logs.grafanaUrl }}
+            {{- with $logs.grafanaUrl }}
             - name: GRAFANA_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- if ne (.Values.logs.grafanaLokiDatasource | default "loki") "loki" }}
+            {{- if ne ($logs.grafanaLokiDatasource | default "loki") "loki" }}
             - name: GRAFANA_LOKI_DATASOURCE
-              value: {{ .Values.logs.grafanaLokiDatasource | quote }}
+              value: {{ $logs.grafanaLokiDatasource | quote }}
             {{- end }}
-            {{- if (.Values.dashboards).enabled }}
+            {{- if $dashboards.enabled }}
             - name: DASHBOARDS
               value: "on"
-            {{- with .Values.dashboards.url }}
+            {{- with $dashboards.url }}
             - name: DASHBOARDS_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.dashboards.only }}
+            {{- with $dashboards.only }}
             - name: DASHBOARDS_ONLY
               value: {{ join "," . | quote }}
             {{- end }}
-            {{- with .Values.dashboards.existingSecret }}
-            {{- if not $.Values.dashboards.url }}
+            {{- with $dashboards.existingSecret }}
+            {{- if not $dashboards.url }}
             {{- fail "dashboards.existingSecret needs dashboards.url: the token is only sent to an address you name" }}
             {{- end }}
             - name: GRAFANA_TOKEN
@@ -210,7 +213,7 @@ spec:
                   key: GRAFANA_TOKEN
             {{- end }}
             {{- end }}
-            {{- if .Values.backupCheck.enabled }}
+            {{- if (.Values.backupCheck).enabled }}
             - name: BACKUP_CHECK
               value: "on"
             - name: BACKUP_CHECK_NAMESPACE

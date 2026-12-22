@@ -1,5 +1,6 @@
 import { condition, Issue, ReconcileKind } from '../../checks/types';
 import { raw, rawOr, t } from '../../i18n/text';
+import { KubeError } from '../../kube/kube-client';
 import { readyDetails } from '../details';
 import { Integration } from '../module';
 import { ApiRead, ModuleContext, ModuleResult, Stat } from '../types';
@@ -42,12 +43,33 @@ export abstract class ReadyConditionIntegration extends Integration {
   }
 
   protected async inspect(ctx: ModuleContext): Promise<ModuleResult> {
+    // A kind that cannot be read must not count as "nothing wrong": a failed call ends the check
+    // (which keeps what it had found), a missing permission or API version is named.
+    const forbidden: string[] = [];
+    const missing: string[] = [];
     const lists = await Promise.all(
-      this.kinds.map(async (k) => ({
-        ...k,
-        items: (await ctx.kube.list<Conditioned>(k.path).catch(() => null)) ?? [],
-      })),
+      this.kinds.map(async (k) => {
+        try {
+          const items = await ctx.kube.list<Conditioned>(k.path);
+          if (items === null) {
+            missing.push(k.kind);
+          }
+          return { ...k, items: items ?? [] };
+        } catch (err) {
+          if (!(err instanceof KubeError && err.status === 403)) {
+            throw err;
+          }
+          forbidden.push(k.kind);
+          return { ...k, items: [] };
+        }
+      }),
     );
+    const error =
+      forbidden.length > 0
+        ? t('ready.forbidden', { kinds: forbidden.sort().join(', ') })
+        : missing.length === this.kinds.length
+          ? t('ready.noApi', { kinds: missing.sort().join(', ') })
+          : undefined;
     const issues: Issue[] = [];
     const stats: Stat[] = [];
     let total = 0;
@@ -96,6 +118,12 @@ export abstract class ReadyConditionIntegration extends Integration {
         : readyTotal === total
           ? t('ready.summary.ok')
           : t('ready.summary.pending', { n: total - readyTotal });
-    return { issues, stats, details: readyDetails(lists, ctx.now), summary };
+    return {
+      issues,
+      stats,
+      details: readyDetails(lists, ctx.now),
+      summary: error && issues.length === 0 ? t('module.checkFailed') : summary,
+      ...(error ? { error } : {}),
+    };
   }
 }

@@ -436,6 +436,8 @@ export const en = {
   'ready.stat.value': (p) => `${p.ready}/${p.total} ready`,
   'ready.summary.ok': 'All ready',
   'ready.summary.problems': (p) => `${p.n} not ready`,
+  'ready.forbidden': (p) => `No permission to read ${p.kinds}. Is the Helm chart as new as the agent?`,
+  'ready.noApi': (p) => `Found no API version the agent knows (${p.kinds}).`,
   'ready.summary.pending': (p) => `${p.n} without a status from the controller yet`,
 
   'history.cpu': 'CPU',
@@ -817,7 +819,7 @@ export const en = {
   'explain.kubernetesSupport':
     'Compares your Kubernetes minor version with a built-in table of end-of-support dates from kubernetes.io. A warning from 60 days before the end. With Prometheus also deprecated APIs still in use that the next upgrade removes.',
   'explain.pods':
-    'From the pods and workloads in the Kubernetes API, no Prometheus needed: containers in CrashLoopBackOff or with an image error (critical), pods Pending for more than 10 minutes, workloads without a ready replica, failed Jobs. Several pods of one workload are one issue.',
+    'From the pods and workloads in the Kubernetes API, no Prometheus needed: containers in CrashLoopBackOff or with an image error (critical), pods Pending for more than 10 minutes, workloads without a ready replica, failed Jobs. A crash loop counts until the container keeps running, and new pods get 5 minutes to start. Several pods of one workload are one issue.',
   'explain.pdb':
     'A PodDisruptionBudget that allows zero disruptions while all its pods are healthy: a drain (kured, an upgrade) cannot evict the pod and waits.',
   'explain.hpa':
@@ -835,13 +837,13 @@ export const en = {
   'explain.longhorn':
     "Reads Longhorn's own objects: a degraded volume is a warning, a faulted one critical, plus nodes, free space (warning below 15 %, critical below 5 %), the backup target, and the age and failures of backups (from 26 h).",
   'explain.certManager':
-    "Reads cert-manager's Certificates: expired is critical, not ready or expiring within 14 days a warning, within 3 days critical. cert-manager renews 30 days early, so a warning means renewal is failing.",
+    "Reads cert-manager's Certificates: expired is critical, not ready a warning. Expiring within 14 days is a warning, within 3 days critical, once the planned renewal is overdue: then renewal is failing.",
   'explain.argocd':
     'Reads Argo CD\'s Applications: Degraded or Missing and failed syncs are critical; an automated app out of sync is a warning. A manual app with a change waiting is not a problem but "ready to sync".',
   'explain.backupCheck':
     'Checks that a CloudNativePG backup can really be restored: often a look into the object store (are backups there, how old), less often a real restore into a sandbox namespace (does the database start, does it hold tables). Everything is deleted afterwards. A prototype, off by default; set per database.',
   'explain.cnpg':
-    "Reads CloudNativePG's Clusters: no ready instance is critical, so is failing WAL archiving (the primary fills its disk otherwise); a last backup older than 26 h is a warning, older than 52 h critical.",
+    "Reads CloudNativePG's Clusters: no ready instance is critical, so is failing WAL archiving (the primary fills its disk otherwise); a last backup older than 26 h is a warning, older than 52 h critical (with a rarer schedule: its interval plus 2 h).",
   'explain.prometheus': 'Scrape targets Prometheus reports as down (up == 0), per job.',
   'explain.alertmanager':
     'Your own alerts from Alertmanager, active and not silenced: severity=critical becomes critical, warning a warning. Silencing in Alertmanager works here too.',
@@ -851,7 +853,7 @@ export const en = {
     "A node holding kured's reboot lock for more than 2 hours: no other node reboots, and security updates wait.",
   'explain.systemUpgrade': 'A System Upgrade Controller plan that cannot resolve its version.',
   'explain.velero':
-    'The newest backup of each Velero schedule: failed is critical, partially failed or older than 26 h a warning.',
+    'The newest backup of each Velero schedule: failed is critical, partially failed or older than 26 h a warning (with a rarer schedule: its interval plus 2 h).',
   'explain.reconciled':
     "Reads the operator's objects (Flux, External Secrets, Infisical): a Ready condition that is False is a warning with the controller's message.",
   'explain.gatus': "Reads Gatus' endpoints: a failed newest result is a warning per Gatus group.",
@@ -1109,6 +1111,7 @@ export const en = {
   'detail.cnpg.scheduled': 'Scheduled backups',
   'detail.cnpg.lastRun': (p) => `last ${p.age} ago`,
   'detail.cnpg.forCluster': (p) => `for ${p.cluster}`,
+  'detail.cnpg.hibernated': 'hibernated',
   'detail.cnpg.suspended': 'suspended',
   'detail.longhorn.replicasOn': (p) => `${p.n}/${p.total} replicas on ${p.nodes}`,
   'detail.argocd.lastSync': (p) => `sync ${p.phase} ${p.age} ago`,

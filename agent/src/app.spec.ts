@@ -331,7 +331,7 @@ describe('agent against the demo cluster', () => {
     expect(ids).toEqual(
       expect.arrayContaining([
         'pods/default/Deployment/social-importer',
-        'pods/discourse/Deployment/discourse',
+        'workloads/discourse/Deployment/discourse',
         'jobs/default/appstore-metrics-reviews',
         'volumes/discourse/uploads',
         'nodes/rke2-node-5/disk',

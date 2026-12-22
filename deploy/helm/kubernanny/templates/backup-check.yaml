@@ -1,4 +1,4 @@
-{{- if .Values.backupCheck.enabled }}
+{{- if (.Values.backupCheck).enabled }}
 {{- $ns := .Values.backupCheck.namespace }}
 {{- if eq $ns .Release.Namespace }}
 {{- fail "backupCheck.namespace must be a namespace of its own, not the agent's" }}

@@ -1,4 +1,5 @@
 import { rawOr, t } from '../i18n/text';
+import { backupLimitHours } from './backup-schedule';
 import { ageText, Condition, condition, Issue, IssueAction, ObjectMeta } from './types';
 
 export interface CnpgCluster {
@@ -19,6 +20,13 @@ export interface CnpgCluster {
   };
   /** Where the barman-cloud plugin puts the backups; added by `withObjectStores`, not a field of CNPG. */
   backupDestination?: string;
+  /** How old its last backup may be, from its ScheduledBackups; added by `withBackupLimits`, not a field of CNPG. */
+  backupMaxAgeHours?: number;
+}
+
+/** Shut down on purpose (`cnpg.io/hibernation: on`): no instance runs, and no backup either. */
+export function hibernated(cluster: CnpgCluster): boolean {
+  return cluster.metadata.annotations?.['cnpg.io/hibernation'] === 'on';
 }
 
 /** The barman-cloud plugin's object store: location, and per server (cluster) when it last backed up. */
@@ -94,9 +102,41 @@ export function withObjectStores(clusters: CnpgCluster[], stores: CnpgObjectStor
   });
 }
 
+/** Gives every cluster the age its last backup may have: from its ScheduledBackups, no limit while it hibernates. */
+export function withBackupLimits(
+  clusters: CnpgCluster[],
+  scheduled: {
+    metadata: ObjectMeta;
+    spec?: { schedule?: string; suspend?: boolean; cluster?: { name?: string } };
+  }[],
+  configured: number,
+  now: Date,
+): CnpgCluster[] {
+  return clusters.map((c) => ({
+    ...c,
+    backupMaxAgeHours: hibernated(c)
+      ? Infinity
+      : backupLimitHours(
+          scheduled
+            .filter(
+              (s) =>
+                !s.spec?.suspend &&
+                s.spec?.cluster?.name === c.metadata.name &&
+                (s.metadata.namespace ?? 'default') === (c.metadata.namespace ?? 'default'),
+            )
+            .map((s) => s.spec?.schedule),
+          configured,
+          now,
+        ),
+  }));
+}
+
 export function evaluateCnpg(clusters: CnpgCluster[], now: Date, opts: CnpgOptions): Issue[] {
   const issues: Issue[] = [];
   for (const c of clusters) {
+    if (hibernated(c)) {
+      continue;
+    }
     const ns = c.metadata.namespace ?? 'default';
     const name = c.metadata.name;
     const base = `cnpg/${ns}/${name}`;
@@ -147,7 +187,8 @@ export function evaluateCnpg(clusters: CnpgCluster[], now: Date, opts: CnpgOptio
 
     const lastOk = Date.parse(c.status?.lastSuccessfulBackup ?? '');
     const lastFailed = Date.parse(c.status?.lastFailedBackup ?? '');
-    const maxAge = opts.backupMaxAgeHours * 3_600_000;
+    const maxAgeHours = c.backupMaxAgeHours ?? opts.backupMaxAgeHours;
+    const maxAge = maxAgeHours * 3_600_000;
     if (!Number.isFinite(lastOk)) {
       issues.push({
         id: `${base}/backup`,
@@ -167,7 +208,7 @@ export function evaluateCnpg(clusters: CnpgCluster[], now: Date, opts: CnpgOptio
         title: t('cnpg.oldBackup.title', { cluster: `${ns}/${name}`, age: ageText(age) }),
         cause: failedSince
           ? t('cnpg.oldBackup.failing', { at: c.status?.lastFailedBackup?.slice(0, 16).replace('T', ' ') ?? '' })
-          : t('cnpg.oldBackup.expected', { hours: opts.backupMaxAgeHours }),
+          : t('cnpg.oldBackup.expected', { hours: maxAgeHours }),
         actions: [backupAction],
       });
     } else if (

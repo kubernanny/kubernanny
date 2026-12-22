@@ -10,9 +10,9 @@ Severity rule: **critical** = down or data at risk now; **warning** = becomes cr
 
 **In the app** every issue has an "i": how it comes about (where the data comes from, the thresholds, the window) in two or three sentences, and a link to its section on this page.
 
-A module that cannot run (API error, missing RBAC) shows as *not checkable* and keeps the light from being green. So does a module whose input could not be read in this run (say Deployments timed out): it keeps the issues of the last known objects and says which list it could not read, so nothing is reported as resolved because of a failed read. A component that is not installed is skipped silently.
+A module that cannot run (API error, missing RBAC) shows as *not checkable* and keeps the light from being green. So does a module whose input could not be read in this run (say Deployments timed out): it keeps the issues of the last known objects and says which list it could not read, so nothing is reported as resolved because of a failed read. The same goes for a module whose own calls fail: its issues are those of its last good run until it can read again. A component that is not installed is skipped silently.
 
-**When checks run**: every `CHECK_INTERVAL_SECONDS` (60), on a pull in the app, and 3 s after a watched change that can open or close an issue (a pod into CrashLoopBackOff or an image pull error, a node condition changing, a workload losing or regaining replicas, a PVC phase, a failed Job), at most every 15 s. The thresholds below measure time since an issue was first seen, not runs, and notifications still wait `NOTIFY_AFTER_SECONDS`, so the earlier runs only make the app current sooner.
+**When checks run**: every `CHECK_INTERVAL_SECONDS` (60), on a pull in the app, and 3 s after a watched change that can open or close an issue (a pod into CrashLoopBackOff or an image pull error, a node condition changing, a workload losing or regaining replicas, a PVC phase, a failed Job), at most every 15 s. The thresholds below measure time since an issue was first seen, not runs, and notifications still wait `NOTIFY_AFTER_SECONDS`, so the earlier runs only make the app current sooner. An issue that goes away and comes back within 3 minutes keeps the time it began, and "resolved" is only sent once it stayed away that long (never longer than `NOTIFY_AFTER_SECONDS`).
 
 ## Core checks (on unless switched off)
 
@@ -69,13 +69,13 @@ RKE2 and k3s renew their certificates on restart when they expire within 90 days
 
 | Issue id | Severity | When | Actions |
 |---|---|---|---|
-| `pods/<ns>/<Kind>/<name>` | critical | a container waits with `CrashLoopBackOff`, `ImagePullBackOff`, `ErrImagePull`, `CreateContainerConfigError`, `CreateContainerError`, `InvalidImageName` or `RunContainerError`. One issue per workload, however many pods. | logs (of the previous, crashed run for CrashLoopBackOff), restart of the owner (see below) |
+| `pods/<ns>/<Kind>/<name>` | critical | a container waits with `CrashLoopBackOff`, `ImagePullBackOff`, `ErrImagePull`, `CreateContainerConfigError`, `CreateContainerError`, `InvalidImageName` or `RunContainerError`. One issue per workload, however many pods. A crash loop stays one while the container runs between two crashes: until the current run lasted clearly longer than the one before (1.5 times plus a minute, at most 10 minutes). | logs (of the previous, crashed run for CrashLoopBackOff), restart of the owner (see below) |
 | `pods/<ns>/<Kind>/<name>` | critical, title `…: OOMKilled` | a crash loop whose last run ended with `OOMKilled`. The cause names the container's memory limit and says to raise it (without a limit: the node ran out of memory). | logs only: a restart cannot help |
-| `pods/<ns>/<Kind>/<name>` | warning | a pod is `Pending` for more than 10 minutes (scheduler message as cause) | logs, restart |
+| `pods/<ns>/<Kind>/<name>` | warning | a pod is `Pending` for more than 10 minutes (scheduler message as cause), while its workload has all its replicas ready. When it is short of them, the `workloads/…` issue below stays the one issue and names this cause | logs, restart |
 | `pods/terminating/<ns>/<pod>` | warning | a pod in Terminating for more than 10 minutes whose node is NotReady or no longer exists: no kubelet confirms the end, a StatefulSet does not start its replacement, a Longhorn volume stays attached | force delete (opt-in) |
 | `pods/finished/<ns>` | hint | pods older than an hour that finished: `Failed` (evicted ones included) and `Succeeded` ones whose Job is gone. Pods of a Job that still exists are left alone (their logs belong to the Job). | clean up (at most 50 per run) |
-| `workloads/<ns>/<Kind>/<name>` | critical | no replica ready, not explained by a pod issue, workload older than 5 minutes | restart |
-| `workloads/<ns>/<Kind>/<name>` | warning | some replicas not ready, or `ProgressDeadlineExceeded` | restart |
+| `workloads/<ns>/<Kind>/<name>` | critical | no replica ready, not explained by a pod issue, workload older than 5 minutes. Not while the missing pods were created (or told to stop) less than 5 minutes ago: that is a rollout, a restart or a scale-up | restart |
+| `workloads/<ns>/<Kind>/<name>` | warning | some replicas not ready (with the same 5 minutes for new pods), or `ProgressDeadlineExceeded` | restart |
 | `workloads/<ns>/StatefulSet/<name>/orphaned` | warning | a pod of a deleted StatefulSet (label `statefulset.kubernetes.io/pod-name`, no controller) that the StatefulSet of the same name does not take over because its selector does not match the pod's labels: after `--cascade=orphan` and a new selector. The new StatefulSet cannot create its own pod of that name meanwhile | none: delete the old pod by hand when the new one should take over |
 | `jobs/<ns>/<cronjob>` | warning | the newest finished run of a CronJob failed | logs of its pod, run again (opt-in) |
 | `jobs/<ns>/<job>` | warning | a Job without CronJob failed within the last 24 h; hidden once a rerun of it exists (label `kubernanny.io/rerun-of`) | logs, run again (opt-in, only for a Job without any owner) |
@@ -112,7 +112,7 @@ A PDB that blocks only because pods are unhealthy right now is not reported: tha
 
 | Issue id | Severity | When |
 |---|---|---|
-| `hpa/<ns>/<target>` | warning | `ScalingActive=False` for at least 3 minutes (its `lastTransitionTime`): the autoscaler gets no metrics (metrics-server missing, no resource requests). Shorter is every rollout: the new pods have no metrics until metrics-server has scraped them, about a minute. |
+| `hpa/<ns>/<target>` | warning | `ScalingActive=False` for at least 3 minutes (its `lastTransitionTime`): the autoscaler gets no metrics (metrics-server missing, no resource requests). Shorter is every rollout: the new pods have no metrics until metrics-server has scraped them, about a minute. Not with reason `ScalingDisabled`: the target is scaled to zero on purpose (by hand, or KEDA while idle). |
 | `hpa/<ns>/<target>` | warning | `AbleToScale=False` |
 | `hpa/<ns>/<target>` | warning | `ScalingLimited` with `TooManyReplicas` and running at `maxReplicas` |
 
@@ -304,7 +304,7 @@ Only volumes that exist now are judged, titled by their PVC (`namespace/pvc`) wh
 |---|---|---|
 | `certificates/<ns>/<name>` | critical | `notAfter` in the past |
 | `certificates/<ns>/<name>` | warning, critical within 3 days *(config)* | `Ready=False` (with cert-manager's message) |
-| `certificates/<ns>/<name>` | warning < 14 days *(config)*, critical < 3 days | expiry close. cert-manager renews a 90-day certificate 30 days early, so this means renewal is failing. |
+| `certificates/<ns>/<name>` | warning < 14 days *(config)*, critical < 3 days | expiry close and the planned renewal (`renewalTime`) more than an hour overdue. cert-manager renews a 90-day certificate 30 days early, so this means renewal is failing; a certificate that only lives a few days is fine as long as its renewal is ahead. |
 | `certificates/issuer/<name>` | critical | ClusterIssuer not ready: no new certificate can be issued |
 
 Every `certificates/<ns>/<name>` issue offers **renew** (`reconcile-now`), unless the `Issuing` condition is already True: what `cmctl renew` does, the `Issuing` condition set to True with reason `ManuallyTriggered` on the status subresource.
@@ -369,9 +369,11 @@ This follows Argo CD's code (the server's rollback handler and the controller's 
 | `cnpg/<ns>/<cluster>/instances` | critical | no ready instance | logs of the primary |
 | `cnpg/<ns>/<cluster>/instances` | warning | fewer ready instances than requested, or phase not healthy | logs |
 | `cnpg/<ns>/<cluster>/archiving` | critical | `ContinuousArchiving=False`: the primary keeps every WAL segment it cannot upload until its volume is full | logs |
-| `cnpg/<ns>/<cluster>/backup` | warning | backup configured but never succeeded, or last success older than 26 h *(config)* | start a backup |
+| `cnpg/<ns>/<cluster>/backup` | warning | backup configured but never succeeded, or last success older than 26 h *(config)*. With a rarer `ScheduledBackup` the limit is its interval plus the same slack (weekly: 170 h); the most frequent one counts | start a backup |
 | `cnpg/<ns>/<cluster>/backup` | warning | the newest backup failed (`LastBackupSucceeded=False`, `lastFailedBackup` after `lastSuccessfulBackup`) while the last success is still within the limit; with the plugin, a failed run newer than the last success | start a backup |
 | `cnpg/<ns>/<cluster>/backup` | critical | older than twice that | start a backup |
+
+A hibernated cluster (`cnpg.io/hibernation: "on"`) raises none of these: it was shut down on purpose, and its row says so.
 
 Backup checks only run for clusters with `spec.backup` or a Barman plugin. Both ways work, per cluster: with CNPG's own S3 support (`barmanObjectStore`, removed in 1.32) the last backup is in the Cluster's status, with the barman-cloud plugin in `status.serverRecoveryWindow` of its `ObjectStore`; the newer one counts, so a cluster that moved to the plugin keeps its history. "Start a backup" uses the method of the cluster. Stats: clusters, instances ready, oldest last backup, per cluster ready instances and primary.
 
@@ -424,11 +426,11 @@ Everything else, including what it costs and what it never does: [BACKUP-CHECK.m
 
 ### Velero (`velero`)
 
-Per schedule, the newest backup: `velero/<schedule>` critical on `Failed`, warning on `PartiallyFailed` or when older than 26 h *(config)*. Both offer **backup now** (`velero-backup`): the agent reads the Schedule and creates a Backup with its template, named `<schedule>-<timestamp>` and labelled `velero.io/schedule-name`, the same as `velero backup create --from-schedule`. A schedule whose template has `hooks`, a `resourcePolicy` or `orderedResources` is refused with a message (409 `VELERO_HOOKS`): the admission policy cannot compare those with the schedule, and hooks run commands in pods.
+Per schedule, the newest backup: `velero/<schedule>` critical on `Failed`, warning on `PartiallyFailed` or when older than 26 h *(config)*. A schedule that runs less than daily gets its interval plus the same slack (weekly: 170 h), and one that no longer exists is not judged by age. Both offer **backup now** (`velero-backup`): the agent reads the Schedule and creates a Backup with its template, named `<schedule>-<timestamp>` and labelled `velero.io/schedule-name`, the same as `velero backup create --from-schedule`. A schedule whose template has `hooks`, a `resourcePolicy` or `orderedResources` is refused with a message (409 `VELERO_HOOKS`): the admission policy cannot compare those with the schedule, and hooks run commands in pods.
 
 ### Flux, External Secrets, Infisical
 
-Every Kustomization, HelmRelease and GitRepository (Flux), ExternalSecret and ClusterSecretStore (External Secrets) with `Ready=False` is a warning with the controller's message. The Infisical operator (v0.11) has no `Ready` condition; each kind is judged by its own:
+Every Kustomization, HelmRelease and GitRepository (Flux), ExternalSecret and ClusterSecretStore (External Secrets) with `Ready=False` is a warning with the controller's message. A kind the agent may not read, or an operator with no API version the agent knows, makes the module *not checkable* instead of "all ready". The Infisical operator (v0.11) has no `Ready` condition; each kind is judged by its own:
 
 | Kind | Condition | Failed when |
 |---|---|---|

@@ -7,7 +7,7 @@ interface ContainerStatus {
   restartCount: number;
   state?: {
     waiting?: { reason?: string; message?: string };
-    terminated?: { reason?: string };
+    terminated?: { reason?: string; exitCode?: number; startedAt?: string; finishedAt?: string };
     running?: { startedAt?: string };
   };
   lastState?: { terminated?: { reason?: string; exitCode?: number; startedAt?: string; finishedAt?: string } };
@@ -50,6 +50,29 @@ const BROKEN_REASONS = new Set([
 
 const PENDING_GRACE_MS = 10 * 60_000;
 
+/** The kubelet resets its back-off once a container ran this long: two shorter runs in a row are a crash loop. */
+const STABLE_RUN_MS = 10 * 60_000;
+
+/**
+ * Whether a container that is not waiting right now is still in its crash
+ * loop. Between two crashes it runs for a moment, and an issue that only
+ * exists during the back-off would open and heal with every attempt and never
+ * last long enough to be sent. It counts as recovered once it has run clearly
+ * longer than the attempt before (at most STABLE_RUN_MS).
+ */
+function betweenCrashes(cs: ContainerStatus, now: Date): boolean {
+  if (cs.restartCount < 2) {
+    return false;
+  }
+  if (cs.state?.terminated) {
+    return (cs.state.terminated.exitCode ?? 0) !== 0;
+  }
+  const last = cs.lastState?.terminated;
+  const ran = Date.parse(last?.finishedAt ?? '') - Date.parse(last?.startedAt ?? '');
+  const running = now.getTime() - Date.parse(cs.state?.running?.startedAt ?? '');
+  return ran < STABLE_RUN_MS && running < Math.min(STABLE_RUN_MS, 1.5 * ran + 60_000);
+}
+
 interface Owner {
   kind: WorkloadKind | 'Pod';
   name: string;
@@ -89,15 +112,21 @@ function findProblem(pod: Pod, now: Date): Finding | null {
   const statuses = [...(pod.status?.initContainerStatuses ?? []), ...(pod.status?.containerStatuses ?? [])];
   for (const cs of statuses) {
     const waiting = cs.state?.waiting;
-    if (waiting?.reason && BROKEN_REASONS.has(waiting.reason)) {
-      const lastExit = cs.lastState?.terminated;
+    const reason =
+      waiting?.reason && BROKEN_REASONS.has(waiting.reason)
+        ? waiting.reason
+        : betweenCrashes(cs, now)
+          ? 'CrashLoopBackOff'
+          : undefined;
+    if (reason) {
+      const lastExit = cs.state?.terminated ?? cs.lastState?.terminated;
       const spec = [...(pod.spec?.initContainers ?? []), ...(pod.spec?.containers ?? [])].find(
         (c) => c.name === cs.name,
       );
-      const oom = waiting.reason === 'CrashLoopBackOff' && lastExit?.reason === 'OOMKilled';
+      const oom = reason === 'CrashLoopBackOff' && lastExit?.reason === 'OOMKilled';
       return {
         pod,
-        reason: waiting.reason,
+        reason,
         message: oom
           ? spec?.resources?.limits?.memory
             ? t('pods.oom.cause', {
@@ -107,15 +136,16 @@ function findProblem(pod: Pod, now: Date): Finding | null {
               })
             : t('pods.oom.noLimit', { container: cs.name, restarts: cs.restartCount })
           : t('pods.broken.cause', {
-              message: waiting.message?.replace(/\.?$/, '.'),
+              message: waiting?.message?.replace(/\.?$/, '.'),
               exitReason: lastExit ? (lastExit.reason ?? 'Error') : undefined,
               exitCode: lastExit?.exitCode,
               restarts: cs.restartCount,
             }),
         container: cs.name,
-        previous: waiting.reason === 'CrashLoopBackOff' && cs.restartCount > 0,
+        // Terminated just now: the crashed run is still the current one.
+        previous: reason === 'CrashLoopBackOff' && cs.restartCount > 0 && !cs.state?.terminated,
         ...(oom ? { oom: { limit: spec?.resources?.limits?.memory } } : {}),
-        lastStart: lastExit?.startedAt ?? cs.state?.running?.startedAt,
+        lastStart: cs.state?.running?.startedAt ?? lastExit?.startedAt,
       };
     }
   }
@@ -172,6 +202,26 @@ export function configMapQuestions(pods: Pod[], now: Date): Map<string, ConfigMa
   return out;
 }
 
+/** The workloads (`<ns>/<kind>/<name>`) whose only trouble is pods that do not start, with why. */
+export function pendingOnly(pods: Pod[], now: Date): Map<string, Text> {
+  const out = new Map<string, Text>();
+  const broken = new Set<string>();
+  for (const pod of pods) {
+    const f = findProblem(pod, now);
+    if (f) {
+      const owner = podOwner(pod);
+      const key = `${pod.metadata.namespace ?? 'default'}/${owner.kind}/${owner.name}`;
+      if (f.reason !== 'Pending') {
+        broken.add(key);
+      } else if (!out.has(key)) {
+        out.set(key, f.message);
+      }
+    }
+  }
+  broken.forEach((key) => out.delete(key));
+  return out;
+}
+
 /** One issue per broken workload, not per pod: three crashing replicas are one problem. `changed`: per pod, a ConfigMap of its environment changed after its last start. */
 export function evaluatePods(pods: Pod[], now: Date, changed = new Map<string, string>()): Issue[] {
   const byOwner = new Map<string, { owner: Owner; namespace: string; findings: Finding[] }>();
@@ -189,7 +239,8 @@ export function evaluatePods(pods: Pod[], now: Date, changed = new Map<string, s
   }
 
   return [...byOwner.entries()].map(([key, { owner, namespace, findings }]) => {
-    const first = findings[0];
+    // A crash explains more than a pod that is merely waiting for a node.
+    const first = findings.find((f) => f.reason !== 'Pending') ?? findings[0];
     const configMap = findings
       .map((f) => changed.get(`${namespace}/${f.pod.metadata.name}`))
       .find((n) => n !== undefined);

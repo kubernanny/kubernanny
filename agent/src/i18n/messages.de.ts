@@ -493,6 +493,9 @@ export const de = {
   'ready.stat.value': (p: { ready: number; total: number }) => `${p.ready}/${p.total} bereit`,
   'ready.summary.ok': 'Alles bereit',
   'ready.summary.problems': (p: { n: number }) => `${p.n} nicht bereit`,
+  'ready.forbidden': (p: { kinds: string }) =>
+    `Keine Berechtigung, ${p.kinds} zu lesen. Ist das Helm-Chart auf dem Stand des Agents?`,
+  'ready.noApi': (p: { kinds: string }) => `Keine API-Version gefunden, die der Agent kennt (${p.kinds}).`,
   'ready.summary.pending': (p: { n: number }) => `${p.n} noch ohne Status vom Controller`,
 
   // ---------- history charts ----------
@@ -910,7 +913,7 @@ export const de = {
   'explain.kubernetesSupport':
     'Vergleicht die Kubernetes-Minor-Version mit einer eingebauten Tabelle der Supportenden von kubernetes.io. Ab 60 Tagen vor dem Ende Warnung. Mit Prometheus zusätzlich veraltete APIs, die noch abgefragt werden und mit dem nächsten Upgrade wegfallen.',
   'explain.pods':
-    'Aus den Pods und Workloads der Kubernetes-API, ohne Prometheus: Container in CrashLoopBackOff oder mit Image-Fehler (kritisch), Pods länger als 10 Minuten Pending, Workloads ohne bereite Replika, fehlgeschlagene Jobs. Mehrere Pods eines Workloads sind ein Problem.',
+    'Aus den Pods und Workloads der Kubernetes-API, ohne Prometheus: Container in CrashLoopBackOff oder mit Image-Fehler (kritisch), Pods länger als 10 Minuten Pending, Workloads ohne bereite Replika, fehlgeschlagene Jobs. Eine Absturzschleife zählt, bis der Container durchläuft, und neue Pods haben 5 Minuten zum Starten. Mehrere Pods eines Workloads sind ein Problem.',
   'explain.pdb':
     'Ein PodDisruptionBudget, das null Unterbrechungen erlaubt, obwohl alle Pods gesund sind: Ein Drain (kured, Upgrade) kann den Pod nicht verdrängen und wartet.',
   'explain.hpa':
@@ -928,13 +931,13 @@ export const de = {
   'explain.longhorn':
     'Liest Longhorns eigene Objekte: ein degradiertes Volume ist eine Warnung, ein ausgefallenes kritisch, dazu Nodes, freier Platz (unter 15 % Warnung, unter 5 % kritisch), das Backup-Ziel und Alter und Fehler der Backups (ab 26 h).',
   'explain.certManager':
-    'Liest die Certificates von cert-manager: abgelaufen ist kritisch, nicht bereit oder Ablauf in 14 Tagen eine Warnung, in 3 Tagen kritisch. cert-manager erneuert 30 Tage vorher; eine Warnung heißt also, die Erneuerung schlägt fehl.',
+    'Liest die Certificates von cert-manager: abgelaufen ist kritisch, nicht bereit eine Warnung. Ablauf in 14 Tagen ist eine Warnung, in 3 Tagen kritisch, sobald die geplante Erneuerung überfällig ist: Dann schlägt sie fehl.',
   'explain.argocd':
     'Liest die Applications von Argo CD: Degraded oder Missing und fehlgeschlagene Syncs sind kritisch; eine automatische App, die nicht synchron ist, eine Warnung. Eine manuelle App mit wartender Änderung ist kein Problem, sondern "bereit zum Sync".',
   'explain.backupCheck':
     'Prüft, ob sich ein CloudNativePG-Backup wirklich zurückspielen lässt: regelmäßig ein Blick in den Objektspeicher (sind Backups da, wie alt), seltener eine echte Wiederherstellung in einen Sandbox-Namespace (startet die Datenbank, hat sie Tabellen). Danach wird alles wieder gelöscht. Prototyp, standardmäßig aus; pro Datenbank einstellbar.',
   'explain.cnpg':
-    'Liest die Cluster von CloudNativePG: keine bereite Instanz ist kritisch, WAL-Archivierung gestört ebenfalls (der Primary füllt sonst seine Platte), das letzte Backup älter als 26 h eine Warnung, älter als 52 h kritisch.',
+    'Liest die Cluster von CloudNativePG: keine bereite Instanz ist kritisch, WAL-Archivierung gestört ebenfalls (der Primary füllt sonst seine Platte), das letzte Backup älter als 26 h eine Warnung, älter als 52 h kritisch (bei seltenerem Zeitplan: sein Abstand plus 2 h).',
   'explain.prometheus': 'Scrape-Ziele, die Prometheus als down meldet (up == 0), pro Job.',
   'explain.alertmanager':
     'Deine eigenen Alerts aus Alertmanager, aktiv, nicht stummgeschaltet: severity=critical wird kritisch, warning eine Warnung. Stummschalten in Alertmanager wirkt auch hier.',
@@ -944,7 +947,7 @@ export const de = {
     'Hält ein Node die Neustart-Sperre von kured länger als 2 Stunden, startet kein anderer Node neu und Sicherheitsupdates warten.',
   'explain.systemUpgrade': 'Ein Plan des System Upgrade Controllers, der seine Version nicht auflösen kann.',
   'explain.velero':
-    'Pro Velero-Schedule das neueste Backup: fehlgeschlagen ist kritisch, teilweise fehlgeschlagen oder älter als 26 h eine Warnung.',
+    'Pro Velero-Schedule das neueste Backup: fehlgeschlagen ist kritisch, teilweise fehlgeschlagen oder älter als 26 h eine Warnung (bei seltenerem Zeitplan: sein Abstand plus 2 h).',
   'explain.reconciled':
     'Liest die Objekte des Operators (Flux, External Secrets, Infisical): steht ihre Ready-Condition auf False, ist das eine Warnung mit der Meldung des Controllers.',
   'explain.gatus':
@@ -1224,6 +1227,7 @@ export const de = {
   'detail.cnpg.scheduled': 'Geplante Backups',
   'detail.cnpg.lastRun': (p: { age: string }) => `zuletzt vor ${p.age}`,
   'detail.cnpg.forCluster': (p: { cluster: string }) => `für ${p.cluster}`,
+  'detail.cnpg.hibernated': 'im Ruhezustand',
   'detail.cnpg.suspended': 'angehalten',
   'detail.longhorn.replicasOn': (p: { n: number; total: number; nodes: string }) =>
     `${p.n}/${p.total} Replikate auf ${p.nodes}`,

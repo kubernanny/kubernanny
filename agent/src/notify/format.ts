@@ -14,16 +14,26 @@ export interface Pushed {
   severity: 'warning' | 'critical';
 }
 
+/** An issue has to be gone this long before it counts as resolved. */
+const GONE_HOLD_MS = 3 * 60_000;
+
+/** Never longer than the wait before a problem is sent: with 0 both go out at once. */
+export function goneHoldMs(afterMs: number): number {
+  return Math.min(GONE_HOLD_MS, afterMs);
+}
+
 /**
  * What to push this run. An issue is pushed once it has lasted `afterMs`
  * (rollouts and kured reboots heal before that), again only if it turns
- * critical, and its end is pushed only if its start was.
+ * critical, and its end is pushed only if its start was, once it stayed gone
+ * for `goneHoldMs` (`goneSince` is kept by the caller between runs).
  */
 export function planNotifications(
   pushed: Map<string, Pushed>,
   issues: IssueView[],
   now: Date,
   afterMs: number,
+  goneSince = new Map<string, number>(),
 ): NotifyPlan {
   const plan: NotifyPlan = { opened: [], resolved: [], escalated: [] };
   // Hints are shown in the app, never pushed. A silenced issue sends nothing
@@ -42,7 +52,13 @@ export function planNotifications(
     }
   }
   for (const [id, p] of pushed) {
-    if (!current.has(id)) {
+    if (current.has(id)) {
+      goneSince.delete(id);
+      continue;
+    }
+    const gone = goneSince.get(id) ?? now.getTime();
+    goneSince.set(id, gone);
+    if (now.getTime() - gone >= goneHoldMs(afterMs)) {
       plan.resolved.push({ id, title: p.title });
     }
   }
