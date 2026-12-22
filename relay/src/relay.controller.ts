@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { AgentHub } from './agent-hub.service';
 import { RELAY_CONFIG, RelayConfig } from './config';
 import { corsHeaders, idPrefix, parseRoute, relayError, RelayErrorCode } from './core/http';
-import { clientAddress } from './core/limits';
+import { ByteBudget, clientAddress, uploadBytes } from './core/limits';
 import { outcomeOf, RelayMetrics } from './metrics';
 
 /**
@@ -16,12 +16,16 @@ import { outcomeOf, RelayMetrics } from './metrics';
 @Controller()
 export class RelayController {
   private readonly logger = new Logger('relay');
+  /** Request bodies still arriving, over all callers: slow uploads must not add up to the relay's memory. */
+  private readonly uploads: ByteBudget;
 
   constructor(
     @Inject(AgentHub) private readonly hub: AgentHub,
     @Inject(RelayMetrics) private readonly metrics: RelayMetrics,
     @Inject(RELAY_CONFIG) private readonly config: RelayConfig,
-  ) {}
+  ) {
+    this.uploads = new ByteBudget(uploadBytes(config.limits));
+  }
 
   @Get('healthz')
   health(): { ok: true } {
@@ -42,7 +46,14 @@ export class RelayController {
     if (route?.kind !== 'call') {
       return this.refuse(res, 'RELAY_NOT_FOUND', agentId, 0, started);
     }
-    const body = await readBody(req, this.config.limits.maxRequestBytes);
+    if (!this.hub.isOnline(route.agentId)) {
+      req.resume(); // nothing to keep the body for
+      return this.refuse(res, 'RELAY_AGENT_OFFLINE', agentId, 0, started);
+    }
+    const body = await readBody(req, this.config.limits.maxRequestBytes, this.uploads);
+    if (body === 'busy') {
+      return this.refuse(res, 'RELAY_BUSY', agentId, 0, started);
+    }
     if (body === 'too large') {
       return this.refuse(res, 'RELAY_TOO_LARGE', agentId, 0, started);
     }
@@ -75,40 +86,46 @@ export class RelayController {
   }
 }
 
-/** The raw body, at most `limit` bytes; stops reading (and says so) past it. */
-function readBody(req: Request, limit: number): Promise<Uint8Array | 'too large' | null> {
+/**
+ * The raw body, at most `limit` bytes; stops reading (and says so) past it.
+ * What has arrived counts against `uploads`; when that is full, the largest
+ * unfinished body gives way ("busy"), so stalled ones keep no call out.
+ */
+function readBody(req: Request, limit: number, uploads: ByteBudget): Promise<Uint8Array | 'too large' | 'busy' | null> {
   const declared = Number(req.headers['content-length']);
   if (Number.isFinite(declared) && declared > limit) {
     req.resume();
     return Promise.resolve('too large');
   }
   return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
+    let chunks: Buffer[] = [];
     let size = 0;
     let done = false;
+    const holder = { evict: () => end('busy') };
+    const end = (result: Uint8Array | 'too large' | 'busy' | null) => {
+      if (!done) {
+        done = true;
+        chunks = [];
+        uploads.release(size, holder);
+        resolve(result);
+      }
+    };
     req.on('data', (chunk: Buffer) => {
       if (done) {
         return;
       }
-      size += chunk.length;
-      if (size > limit) {
-        done = true;
-        resolve('too large');
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      if (!done) {
-        done = true;
-        resolve(new Uint8Array(Buffer.concat(chunks)));
+      if (size + chunk.length > limit) {
+        end('too large');
+      } else if (!uploads.reserve(chunk.length, holder)) {
+        end('busy');
+      } else {
+        size += chunk.length;
+        chunks.push(chunk);
       }
     });
-    req.on('error', () => {
-      if (!done) {
-        done = true;
-        resolve(null);
-      }
-    });
+    req.on('end', () => end(new Uint8Array(Buffer.concat(chunks))));
+    req.on('error', () => end(null));
+    // An upload cut off in the middle ends with neither on every Node version.
+    req.on('close', () => end(null));
   });
 }

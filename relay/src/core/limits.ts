@@ -324,6 +324,11 @@ export class ByteBudget {
   }
 }
 
+/** What request bodies still arriving may hold together: a quarter of the answer budget on top of it. */
+export function uploadBytes(limits: Pick<RelayLimits, 'maxInflightBytes' | 'maxRequestBytes'>): number {
+  return Math.max(4 * limits.maxRequestBytes, Math.floor(limits.maxInflightBytes / 4));
+}
+
 /** What one agent id, or all agents of one client address, may hold of the relay-wide answer budget. */
 export function shareBytes(limits: Pick<RelayLimits, 'maxInflightBytes' | 'inflightShare'>): number {
   return Math.floor(limits.maxInflightBytes * limits.inflightShare);

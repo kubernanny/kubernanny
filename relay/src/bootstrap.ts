@@ -18,6 +18,9 @@ export interface RunningRelay {
   close(): Promise<void>;
 }
 
+/** Sockets of calling apps at once, on top of the agents'. */
+const MAX_CALLER_SOCKETS = 5_000;
+
 const LEVELS: LogLevel[] = ['fatal', 'error', 'warn', 'log', 'debug', 'verbose'];
 
 /** Starts the relay; used by main.ts and by the tests (port 0 picks a free one). */
@@ -41,6 +44,8 @@ export async function startRelay(
   server.headersTimeout = 10_000;
   server.requestTimeout = config.limits.callTimeoutMs + 10_000;
   server.keepAliveTimeout = 5_000;
+  // Agents, those still registering, and the apps' calls: past it new sockets are dropped instead of piling up.
+  server.maxConnections = config.limits.maxAgents + config.limits.maxPendingRegistrations + MAX_CALLER_SOCKETS;
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : config.port;
 

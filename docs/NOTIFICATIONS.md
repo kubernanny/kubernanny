@@ -6,7 +6,7 @@ The app shows the state while it is open. For the rest of the time the agent sen
 
 - **Opened**: an issue has lasted `NOTIFY_AFTER_SECONDS` (default 300). A rollout or a planned node reboot that heals within five minutes never reaches your phone.
 - **Escalated**: an issue that was sent as a warning turns critical.
-- **Resolved**: an issue that was sent is gone. An issue that was never sent produces no "resolved" either.
+- **Resolved**: an issue that was sent is gone, and stayed gone for 3 minutes (or `NOTIFY_AFTER_SECONDS` when that is shorter): an issue that comes straight back sends nothing. An issue that was never sent produces no "resolved" either.
 
 ```mermaid
 stateDiagram-v2

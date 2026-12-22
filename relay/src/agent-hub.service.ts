@@ -10,6 +10,7 @@ import {
   RelayClose,
   RelayFrameError,
   REPLY_CHUNK,
+  sourceKey,
 } from '@kubernanny/protocol';
 import { BeforeApplicationShutdown, Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
@@ -146,6 +147,11 @@ export class AgentHub implements OnApplicationBootstrap, BeforeApplicationShutdo
     this.deadmen.clear();
   }
 
+  /** Whether a call could reach this agent now: asked before its body is read. */
+  isOnline(agentId: string): boolean {
+    return this.agents.has(agentId);
+  }
+
   /** Forwards one sealed call from `caller` (the client address) to the agent, or says why not. */
   call(agentId: string, body: Uint8Array, caller?: string): Promise<CallResult> {
     const link = this.agents.get(agentId)?.link;
@@ -184,7 +190,8 @@ export class AgentHub implements OnApplicationBootstrap, BeforeApplicationShutdo
       return;
     }
     const limits = this.config.limits;
-    const address = clientAddress(req.headers, req.socket.remoteAddress, limits.trustProxy);
+    // IPv6 counts per /64, which one host usually owns whole: else every limit per address is one per address it makes up.
+    const address = sourceKey(clientAddress(req.headers, req.socket.remoteAddress, limits.trustProxy));
     if (this.admission.refuseConnect(address, this.agents.size)) {
       this.metrics.registration('full');
       const body = JSON.stringify({ code: 'RELAY_FULL' });
@@ -229,11 +236,19 @@ export class AgentHub implements OnApplicationBootstrap, BeforeApplicationShutdo
       setTimeout(() => socket.terminate(), 1000).unref();
     }, this.config.limits.registerTimeoutMs);
 
+    // One waiting pong answers every ping before it: a peer that pings without reading queues nothing more.
+    let pongWaits = false;
+    const pong = () => {
+      if (!pongWaits) {
+        pongWaits = true;
+        socket.send(HEARTBEAT_PONG, () => (pongWaits = false));
+      }
+    };
     socket.on('message', (data: RawData, isBinary: boolean) => {
       connection.lastSeen = Date.now();
       if (!isBinary) {
         if (data.toString() === HEARTBEAT_PING) {
-          socket.send(HEARTBEAT_PONG);
+          pong();
         }
         return;
       }
@@ -314,7 +329,11 @@ export class AgentHub implements OnApplicationBootstrap, BeforeApplicationShutdo
       {
         // ws calls back once the frame is written out, or with an error when the socket closes first.
         send: (bytes, sent) => socket.send(bytes, sent && (() => sent())),
-        close: (code, reason) => socket.close(code, reason),
+        close: (code, reason) => {
+          socket.close(code, reason);
+          // A peer that does not read never sees the close; what waits for it goes with the socket.
+          setTimeout(() => socket.terminate(), 5000).unref();
+        },
         bufferedAmount: () => socket.bufferedAmount,
         isOpen: () => socket.readyState === WebSocket.OPEN,
       },
