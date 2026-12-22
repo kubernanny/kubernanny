@@ -277,18 +277,19 @@ describe('security review regressions (H1: memory held for answers)', () => {
     decodeFrame(encodeFrame(FrameType.ReplyChunk, callId, new Uint8Array(n)));
 
   it('caps answer bytes held across all agents, and gives them back when a call ends', async () => {
-    const budget = new ByteBudget(1500);
-    const a = new AgentLink(socket, limits, { parent: budget });
-    const b = new AgentLink(socket, limits, { parent: budget });
+    const budget = new ByteBudget(3000);
+    const roomy = { ...limits, maxResponseBytes: 2000 };
+    const a = new AgentLink(socket, roomy, { parent: budget });
+    const b = new AgentLink(socket, roomy, { parent: budget });
     const pa = a.call(Uint8Array.of(1));
     const ida = decodeFrame(sent.at(-1)!).callId;
     const pb = b.call(Uint8Array.of(1));
     const idb = decodeFrame(sent.at(-1)!).callId;
-    a.onFrame(chunk(ida, 900));
-    b.onFrame(chunk(idb, 900)); // never sent ReplyEnd: would be held until the timeout
+    a.onFrame(chunk(ida, 1800));
+    b.onFrame(chunk(idb, 1800)); // never sent ReplyEnd: would be held until the timeout
     expect(await pb).toEqual({ kind: 'error', code: 'RELAY_BUSY' });
     expect(decodeFrame(sent.at(-1)!).type).toBe(FrameType.Cancel);
-    expect(budget.inUse).toBe(900);
+    expect(budget.inUse).toBe(1800);
     vi.advanceTimersByTime(limits.callTimeoutMs);
     expect(await pa).toEqual({ kind: 'error', code: 'RELAY_TIMEOUT' });
     expect(budget.inUse).toBe(0);
@@ -343,9 +344,9 @@ describe('security re-review regressions (R1: fair shares of the answer budget)'
   it('gives one agent only its share of the relay budget', async () => {
     const limits: RelayLimits = {
       ...DEFAULT_LIMITS,
-      maxInflightBytes: 4000,
+      maxInflightBytes: 8000,
       inflightShare: 0.25,
-      maxResponseBytes: 1000,
+      maxResponseBytes: 2000,
       maxConcurrent: 8,
       callBurst: 100,
     };
@@ -355,10 +356,10 @@ describe('security re-review regressions (R1: fair shares of the answer budget)'
     const firstId = lastId();
     const calls = [first, hog.call(Uint8Array.of(1))];
     const ids = [firstId, lastId()];
-    hog.onFrame(chunk(ids[0]!, 900));
-    hog.onFrame(chunk(ids[1]!, 900)); // 1800 > its share of 1000
+    hog.onFrame(chunk(ids[0]!, 1800));
+    hog.onFrame(chunk(ids[1]!, 1800)); // 3600 > its share of 2000
     expect(await calls[1]).toEqual({ kind: 'error', code: 'RELAY_BUSY' });
-    expect(total.inUse).toBe(900);
+    expect(total.inUse).toBe(1800);
     void calls[0];
   });
 
@@ -387,8 +388,8 @@ describe('security re-review regressions (R1: fair shares of the answer budget)'
     const link = new AgentLink(socket, DEFAULT_LIMITS, { parent: total });
     const pending = link.call(Uint8Array.of(1));
     const id = lastId();
-    link.onFrame(chunk(id, 1000));
-    expect(total.inUse).toBe(1000);
+    link.onFrame(chunk(id, 2000));
+    expect(total.inUse).toBe(2000);
     vi.advanceTimersByTime(DEFAULT_LIMITS.progressTimeoutMs);
     expect(await pending).toEqual({ kind: 'error', code: 'RELAY_TIMEOUT' });
     expect(decodeFrame(sent.at(-1)!)).toMatchObject({ type: FrameType.Cancel, callId: id });

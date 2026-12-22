@@ -108,6 +108,8 @@ export class AgentLink {
   /** Push ids waiting for FCM: each answered once, and their number is capped. */
   private readonly pushesInFlight = new Set<number>();
   private readonly deadman: LinkDeadman | null;
+  /** Cancels and results the socket has not sent yet. */
+  private controlQueued = 0;
   /** Deposits being stored: one at a time, the next one waits (each replaces the one before). */
   private depositing: Promise<void> = Promise.resolve();
 
@@ -226,6 +228,12 @@ export class AgentLink {
     if (!call) {
       return; // a late answer to a call that timed out
     }
+    if (frame.type === FrameType.ReplyChunk && frame.payload.length === 0) {
+      // No agent sends one: it would only keep the call and its list of parts growing for nothing.
+      this.socket.close(RelayClose.Protocol, 'empty part');
+      this.shutdown();
+      return;
+    }
     let part = frame.payload;
     let status = 0;
     if (frame.type === FrameType.ReplyEnd) {
@@ -247,14 +255,16 @@ export class AgentLink {
       this.budget.release(call.reserved, call.holder);
       call.reserved = 0;
     }
-    const refusal = this.refusePart(call, part.length);
+    // A part costs the relay more than its bytes, so a flood of tiny ones is charged as if they were not tiny.
+    const cost = frame.type === FrameType.ReplyChunk ? Math.max(part.length, MIN_PART_COST) : part.length;
+    const refusal = this.refusePart(call, part.length, cost);
     if (refusal) {
       this.finish(frame.callId, { kind: 'error', code: refusal });
       this.trySend(encodeFrame(FrameType.Cancel, frame.callId));
       return;
     }
     call.size += part.length;
-    call.reserved += part.length;
+    call.reserved += cost;
     this.rearm(frame.callId, call);
     // Copied: the payload is a view into the socket's receive buffer.
     call.parts.push(part.slice());
@@ -343,14 +353,14 @@ export class AgentLink {
   }
 
   /** Every part is checked before it is kept: the answer's size, this agent's byte budget, the relay's memory. */
-  private refusePart(call: Pending, bytes: number): RelayErrorCode | null {
+  private refusePart(call: Pending, bytes: number, cost: number): RelayErrorCode | null {
     if (call.size + bytes > this.limits.maxResponseBytes) {
       return 'RELAY_RESPONSE_TOO_LARGE';
     }
-    if (!this.bytes.take(bytes, this.now())) {
+    if (!this.bytes.take(cost, this.now())) {
       return 'RELAY_RATE_LIMITED';
     }
-    if (!this.budget.reserve(bytes, call.holder)) {
+    if (!this.budget.reserve(cost, call.holder)) {
       return 'RELAY_BUSY';
     }
     return null;
@@ -423,13 +433,24 @@ export class AgentLink {
     }
   }
 
+  /**
+   * A cancel or a result. An agent decides how many of these it causes, so
+   * one that asks and never reads is cut off once `MAX_CONTROL_QUEUE` wait:
+   * its queue would otherwise grow until the relay runs out of memory.
+   */
   private trySend(bytes: Uint8Array): void {
     if (this.socket.isOpen?.() === false) {
       this.shutdown();
       return;
     }
+    if (this.controlQueued >= MAX_CONTROL_QUEUE) {
+      this.socket.close(RelayClose.Protocol, 'not reading');
+      this.shutdown();
+      return;
+    }
+    this.controlQueued++;
     try {
-      this.socket.send(bytes);
+      this.socket.send(bytes, () => this.controlQueued--);
     } catch {
       this.shutdown();
     }
@@ -452,6 +473,12 @@ export class AgentLink {
 
 /** A frame's header: type and call id. */
 const FRAME_OVERHEAD = 5;
+
+/** What a part of an answer counts as at least; an agent's own parts are 256 KiB. */
+export const MIN_PART_COST = 1024;
+
+/** Cancels and results waiting on one socket; a reading agent has none or a few. */
+export const MAX_CONTROL_QUEUE = 256;
 
 function join(parts: Uint8Array[], size: number): Uint8Array {
   if (parts.length === 1) {
