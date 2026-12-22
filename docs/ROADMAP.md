@@ -2,10 +2,6 @@
 
 Rough order. Nothing here is promised; issues and pull requests move things up.
 
-## Next
-
-- **A QR code in the app** for "pair another device", next to the code and links shown today.
-
 ## Checks
 
 - Kernel and OS end of life (needs a reliable source; osImage alone is not).

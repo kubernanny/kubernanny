@@ -884,6 +884,10 @@ export const de = {
     deviceUnseen: 'gekoppelt {{paired}}, seit dem Agent-Start nicht aktiv',
     pairAnother: 'Weiteres Gerät koppeln',
     codeHint: 'Auf dem anderen Gerät öffnen, einmal verwendbar, 60 Minuten gültig:',
+    scanHint:
+      'Mit der Kubernanny-App oder der Kamera des anderen Geräts scannen oder den Code dort eintippen. Er gilt einmal, 60 Minuten lang.',
+    qrLabel: 'QR-Code mit dem Pairing-Link',
+    pairingLinks: 'Als Link öffnen',
     newCode: 'Pairing-Code erzeugen',
     removeCluster: 'Cluster aus der App entfernen',
     revokeTitle: '{{name}} entfernen?',
