@@ -157,14 +157,14 @@ export const WRITE_EFFECTS: Record<WriteActionType, { changes: string; marker: s
   },
   'cleanup-pods': {
     changes:
-      'deletes the finished pods the issue lists (phase Failed, evicted ones included, or Succeeded of a Job that is gone; at most 50, one namespace), with their normal grace period',
-    marker: '/pods/${enc(pod)}`).then(',
+      'deletes the finished pods the issue lists (phase Failed, evicted ones included, or Succeeded of a Job that is gone; at most 50, one namespace), with their normal grace period and only with the uids the agent saw (`preconditions`)',
+    marker: '/pods/${enc(pod)}`',
     admission:
       'only a DELETE of a pod whose phase is Failed or Succeeded; no create, no update, never a running or pending pod',
   },
   'force-delete-terminating': {
     changes:
-      'off unless named in `actions.enabled`. Deletes the pod the issue names with `gracePeriodSeconds: 0`: a pod in Terminating for over 10 minutes whose node is NotReady or gone (`kubectl delete --force --grace-period=0`). Shares `delete` on pods with `cleanup-pods`',
+      'off unless named in `actions.enabled`. Deletes the pod the issue names with `gracePeriodSeconds: 0`: a pod in Terminating for over 10 minutes whose node is NotReady or gone (`kubectl delete --force --grace-period=0`), only with the uid the agent saw (`preconditions`). Shares `delete` on pods with `cleanup-pods`',
     marker: 'gracePeriodSeconds: 0',
     admission:
       'rendered only with `actions.enabled: [force-delete-terminating]`: additionally a DELETE of a pod that already has a `deletionTimestamp`. Whether its node is down cannot be checked there; the agent checks it',

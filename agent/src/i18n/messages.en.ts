@@ -640,6 +640,7 @@ export const en = {
   'push.minimal.titleNew': (p) => `${p.cluster}: new problems`,
   'push.minimal.body': (p) => `${p.parts.join(', ')}. Details in Kubernanny.`,
   'push.resolvedLine': (p) => `✅ resolved: ${p.title}`,
+  'push.more': (p) => `… and ${p.n} more`,
   'push.title.resolved': (p) => `${p.cluster}: ${p.n === 1 ? 'problem resolved' : `${p.n} problems resolved`}`,
   'push.title.many': (p) => `${p.cluster}: ${p.n} problems`,
   'push.test.title': (p) => `${p.cluster}: test message`,

@@ -27,10 +27,15 @@ const NOW = 1_800_000_000_000;
 function setup(options: { dispatch?: () => Promise<{ status: number; body: Buffer }> } = {}) {
   const agent = generateKeyPair();
   const known = new Map<string, Principal>();
+  let saveFails = false;
   const devices = {
     persistent: true,
     byKey: (key: Uint8Array) => known.get(toBase64Url(key)) ?? null,
     add: async (name: string, key: Uint8Array) => {
+      if (saveFails) {
+        saveFails = false;
+        throw new Error('no connection');
+      }
       known.set(toBase64Url(key), { kind: 'device', id: name, name });
       return { id: name, name, createdAt: '', lastSeenAt: null };
     },
@@ -59,7 +64,7 @@ function setup(options: { dispatch?: () => Promise<{ status: number; body: Buffe
     const result = await service.handle(sealed.body, now);
     return { result, sealed, ...answer(result, sealed.open) };
   };
-  return { service, pair, call, agent, pairing, alerts };
+  return { service, pair, call, agent, pairing, alerts, failNextSave: () => (saveFails = true) };
 }
 
 function answer(
@@ -89,6 +94,16 @@ describe('E2eService rate limits (review: one global bucket before auth)', () =>
     expect(codes.slice(STRANGER_LIMIT.capacity).every((c) => c === 'E2E_RATE_LIMITED')).toBe(true);
     // The paired device is not affected, at the same instant.
     expect((await call(phone, 'GET', '/status')).status).toBe(200);
+  });
+
+  it('a pairing code survives a device that could not be saved', async () => {
+    const { call, pairing, failNextSave } = setup();
+    const code = pairing.issue(NOW);
+    const phone = generateKeyPair();
+    failNextSave();
+    expect((await call(phone, 'POST', '/pair', NOW, NOW, { code })).status).toBe(503);
+    expect((await call(phone, 'POST', '/pair', NOW + 1, NOW + 1, { code })).status).toBe(200);
+    expect((await call(generateKeyPair(), 'POST', '/pair', NOW + 2, NOW + 2, { code })).status).toBe(401);
   });
 
   it('charges each paired device its own bucket', async () => {

@@ -1,5 +1,7 @@
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { AddressInfo, connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -116,6 +118,18 @@ describe('the HTTP layer (as on NestJS + Express)', () => {
     expect(page.text.length).toBe(146);
     // A route exists but not for this method: the same 404.
     await request(server()).post('/healthz').expect(404);
+  });
+
+  it('answers a request target that is no URL with 400, not as an error of its own', async () => {
+    const s = server().listen(0, '127.0.0.1');
+    await once(s, 'listening');
+    const { port } = s.address() as AddressInfo;
+    const status = await new Promise<string>((resolve) => {
+      const socket = connect(port, '127.0.0.1', () => socket.write('GET // HTTP/1.1\r\nhost: x\r\n\r\n'));
+      socket.on('data', (d) => (resolve(d.toString().split('\r\n')[0]!), socket.destroy()));
+    });
+    s.close();
+    expect(status).toBe('HTTP/1.1 400 Bad Request');
   });
 
   it('guards every route that is not public: 401 E2E_REQUIRED on the network, the principal only on the internal socket', async () => {

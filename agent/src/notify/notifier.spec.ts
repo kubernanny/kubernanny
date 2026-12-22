@@ -4,6 +4,7 @@ import { loadConfig } from '../config';
 import { raw, t } from '../i18n/text';
 import type { IssueView, Snapshot } from '../status/status.service';
 import { formatPush, Notifier, planNotifications, Pushed } from './notifier';
+import { webhookBody } from './webhook';
 
 const NOW = new Date('2026-11-24T04:10:00Z');
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
@@ -49,6 +50,27 @@ describe('planNotifications', () => {
     );
     expect(planNotifications(pushed, [], at(4), AFTER, gone).resolved).toEqual([{ id: 'a', title: raw('T a') }]);
     expect(planNotifications(pushed, [], at(7), AFTER, gone).resolved.map((r) => r.id)).toEqual(['a', 'gone']);
+  });
+
+  it('shortens a push that no channel would take, and keeps the outages', () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({
+      ...issue(`${i}`, i === 199 ? ('critical' as const) : ('warning' as const), minutesAgo(9)),
+      cause: raw('[a](b) '.repeat(200)),
+    }));
+    const plan = { opened: many, resolved: [], escalated: [] };
+    const push = formatPush('home', plan, 'full', 'en')!;
+    expect(Buffer.byteLength(push.body)).toBeLessThan(3600);
+    expect(push.body.split('\n')[0]).toMatch(/^🔴 T 199: /);
+    const lines = push.body.split('\n').length - 1;
+    expect(push.body.endsWith(`… and ${200 - lines} more`)).toBe(true);
+
+    const long = { ...push, title: '['.repeat(250), body: '*'.repeat(3500) };
+    const { embeds } = webhookBody('discord', 'home', long, plan, 'en') as {
+      embeds: { title: string; description: string }[];
+    };
+    expect(embeds[0]!.title.length).toBeLessThanOrEqual(256);
+    expect(embeds[0]!.description.length).toBeLessThanOrEqual(4096);
+    expect(embeds[0]!.description).toMatch(/^(\\\*)+…$/);
   });
 
   it('never pushes hints', () => {
@@ -134,7 +156,7 @@ describe('notification language', () => {
   it('writes pushes in the language it is given (the agent passes LANGUAGE)', () => {
     expect(formatPush('home', plan(), 'full', 'en')).toMatchObject({
       title: 'home: 2 problems',
-      body: '🟡 T a: C a\n🔴 T b: C b\n✅ resolved: T c',
+      body: '🔴 T b: C b\n🟡 T a: C a\n✅ resolved: T c',
     });
     expect(formatPush('home', plan(), 'minimal', 'en')).toMatchObject({
       title: 'home: new problems',

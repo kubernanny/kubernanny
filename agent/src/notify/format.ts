@@ -65,6 +65,30 @@ export function planNotifications(
   return plan;
 }
 
+/** ntfy takes 4096 bytes and turns more into a file, Discord refuses more than 4096 characters: past it the push must get shorter, not fail. */
+const MAX_BODY_BYTES = 3500;
+const MAX_LINE = 600;
+const MAX_TITLE = 250;
+
+/** `text` in at most `max` characters, without half an emoji at the cut. */
+export function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
+}
+
+/** As many lines as fit, the worst come first, and how many are left out. */
+function fit(lines: string[], more: (n: number) => string): string {
+  const out: string[] = [];
+  let bytes = 0;
+  for (const line of lines) {
+    bytes += Buffer.byteLength(line) + 1;
+    if (bytes > MAX_BODY_BYTES) {
+      return [...out, more(lines.length - out.length)].join('\n');
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
 export function formatPush(
   cluster: string,
   plan: NotifyPlan,
@@ -95,9 +119,11 @@ export function formatPush(
     };
   }
   const lines = [
-    ...bad.map((i) => `${i.severity === 'critical' ? '🔴' : '🟡'} ${s(i.title)}: ${s(i.cause)}`),
+    ...[...bad]
+      .sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'))
+      .map((i) => `${i.severity === 'critical' ? '🔴' : '🟡'} ${s(i.title)}: ${s(i.cause)}`),
     ...plan.resolved.map((r) => s(t('push.resolvedLine', { title: r.title }))),
-  ];
+  ].map((line) => clip(line, MAX_LINE));
   const title =
     bad.length === 0
       ? s(t('push.title.resolved', { cluster, n: plan.resolved.length }))
@@ -105,8 +131,8 @@ export function formatPush(
         ? `${cluster}: ${s(bad[0].title)}`
         : s(t('push.title.many', { cluster, n: bad.length }));
   return {
-    title,
-    body: lines.join('\n'),
+    title: clip(title, MAX_TITLE),
+    body: fit(lines, (n) => s(t('push.more', { n }))),
     priority: critical ? 5 : bad.length > 0 ? 3 : 2,
     tags: critical ? 'rotating_light' : bad.length > 0 ? 'warning' : 'white_check_mark',
   };

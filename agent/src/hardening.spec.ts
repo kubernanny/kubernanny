@@ -7,6 +7,7 @@ import { DemoKubeClient } from './demo/demo-cluster';
 import { errorText, localize, raw, render, reviveText, t } from './i18n/text';
 import { upsertConfigMapData } from './kube/configmap';
 import { KubeClient, KubeError, MAX_KUBE_ERROR_BODY } from './kube/kube-client';
+import { LOG_READ_BYTES } from './kube/pod-log';
 import { RegistryClient } from './modules/image-updates/registry-client';
 import { parseAlerts } from './modules/integrations/alertmanager';
 import { Prometheus, ServiceHttp } from './modules/service-proxy';
@@ -262,15 +263,17 @@ describe('LOW: log lines and chat messages carry no forged syntax', () => {
 });
 
 describe('LOW: Kubernetes responses are bounded', () => {
-  it('asks for at most LOG_LIMIT_BYTES of a pod log', async () => {
+  it('bounds what it reads of a pod log and what it hands on', async () => {
     const kube = new DemoKubeClient();
-    const text = vi.spyOn(kube, 'text').mockResolvedValue('log');
+    const text = vi.spyOn(kube, 'text').mockResolvedValue('0123456789\n'.repeat(60_000));
     const status = { findIssue: () => ({ actions: [{ type: 'logs', namespace: 'a', pod: 'p' }] }) };
     const settings = { actionOn: () => true };
     const actions = new ActionsService(kube, status as never, settings as never);
-    await actions.logs('pods/a/Deployment/p');
-    expect(text.mock.calls[0]![0]).toContain(`limitBytes=${LOG_LIMIT_BYTES}`);
-    expect(text.mock.calls[0]![1]).toBe(2 * LOG_LIMIT_BYTES);
+    const log = await actions.logs('pods/a/Deployment/p');
+    expect(text.mock.calls[0]![0]).toContain(`limitBytes=${LOG_READ_BYTES}`);
+    expect(text.mock.calls[0]![1]).toBe(2 * LOG_READ_BYTES);
+    expect(log.text.length).toBeLessThanOrEqual(LOG_LIMIT_BYTES);
+    expect(log.text.startsWith('0123')).toBe(true);
   });
 
   it('fails with a clear message outside a cluster without K8S_API_URL', async () => {

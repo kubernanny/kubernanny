@@ -5,7 +5,7 @@ import type { Issue } from '../checks/types';
 import type { Config } from '../config';
 import type { Detected } from '../discovery/discovery';
 import type { Inventory } from '../inventory/inventory';
-import { KubeClient } from '../kube/kube-client';
+import { KubeClient, KubeError } from '../kube/kube-client';
 import { levelOf, logql, page, parseKubeletLog, parseLoki } from './log-lines';
 import { LogsService } from './logs.service';
 
@@ -116,6 +116,16 @@ describe('LogsService', () => {
     expect(kube.reads).toHaveLength(1);
     expect(kube.reads[0]).toContain('/namespaces/default/pods/web-h1-a/log?');
     expect(kube.reads[0]).toContain('container=web');
+  });
+
+  it('says when nothing could be read, and takes a container that has not started as empty', async () => {
+    const failing = (status: number) => {
+      const kube = new FakeKube();
+      kube.text = () => Promise.reject(new KubeError(status, 'no'));
+      return service({}, kube).context(issue.id, {}, WHO);
+    };
+    await expect(failing(403)).rejects.toMatchObject({ status: 403 });
+    expect((await failing(400)).lines).toEqual([]);
   });
 
   it('refuses unknown issues, and everything when switched off', async () => {

@@ -317,6 +317,7 @@ export function evaluateStuckTerminating(
           type: 'force-delete-terminating',
           namespace: ns,
           pod: pod.metadata.name,
+          ...(pod.metadata.uid ? { uid: pod.metadata.uid } : {}),
           node,
           ...(owner.kind === 'StatefulSet' ? { statefulSet: owner.name } : {}),
         },
@@ -361,7 +362,10 @@ export function evaluateFinishedPods(
   return [...byNs.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([ns, list]) => {
-      const names = list.map((p) => p.metadata.name).sort();
+      list.sort((a, b) => (a.metadata.name < b.metadata.name ? -1 : 1));
+      const names = list.map((p) => p.metadata.name);
+      const offered = list.slice(0, 50);
+      const uids = offered.map((p) => p.metadata.uid ?? '');
       const evicted = list.filter((p) => p.status?.reason === 'Evicted').length;
       return {
         id: `pods/finished/${ns}`,
@@ -375,7 +379,14 @@ export function evaluateFinishedPods(
           more: Math.max(0, names.length - 3),
         }),
         // At most 50 per issue: the next run offers the rest.
-        actions: [{ type: 'cleanup-pods' as const, namespace: ns, pods: names.slice(0, 50) }],
+        actions: [
+          {
+            type: 'cleanup-pods' as const,
+            namespace: ns,
+            pods: offered.map((p) => p.metadata.name),
+            ...(uids.some(Boolean) ? { uids } : {}),
+          },
+        ],
       };
     });
 }
