@@ -42,7 +42,10 @@ export function recordAlertMatches(data: RunData, found: AlertMatch[]): void {
  * Upstream alerts the older core checks already raise under their own ids:
  * alert name -> the issue id it is, from the alert's labels (undefined when it cannot tell).
  */
-const COVERED_ELSEWHERE: Record<string, (labels: Record<string, string>, inv: Inventory) => string | undefined> = {
+const COVERED_ELSEWHERE: Record<
+  string,
+  (labels: Record<string, string>, inv: Inventory, ids: ReadonlySet<string>) => string | undefined
+> = {
   KubeNodeNotReady: (l) => l.node && `nodes/${l.node}/not-ready`,
   KubeNodeUnreachable: (l) => l.node && `nodes/${l.node}/not-ready`,
   KubeNodePressure: (l) => l.node && l.condition && `nodes/${l.node}/${l.condition}`,
@@ -55,8 +58,9 @@ const COVERED_ELSEWHERE: Record<string, (labels: Record<string, string>, inv: In
   etcdMembersDown: () => 'etcd/members',
   etcdInsufficientMembers: () => 'etcd/members',
   TargetDown: (l) => l.job && `prometheus/down/${l.job}`,
-  KubePodCrashLooping: (l, inv) => podIssue(l, inv),
-  KubeContainerWaiting: (l, inv) => podIssue(l, inv),
+  KubePodCrashLooping: podIssue,
+  KubeContainerWaiting: podIssue,
+  KubePodNotReady: podIssue,
   KubeDeploymentReplicasMismatch: (l) =>
     l.namespace && l.deployment && `workloads/${l.namespace}/Deployment/${l.deployment}`,
   KubeStatefulSetReplicasMismatch: (l) =>
@@ -73,13 +77,15 @@ function clock(l: Record<string, string>, inv: Inventory): string | undefined {
   return node && `node-clocks/${node}`;
 }
 
-function podIssue(l: Record<string, string>, inv: Inventory): string | undefined {
+function podIssue(l: Record<string, string>, inv: Inventory, ids: ReadonlySet<string>): string | undefined {
   const pod = inv.pods.find((p) => p.metadata.namespace === l.namespace && p.metadata.name === l.pod);
   if (!pod) {
     return undefined;
   }
   const owner = podOwner(pod);
-  return `pods/${l.namespace}/${owner.kind}/${owner.name}`;
+  const key = `${l.namespace}/${owner.kind}/${owner.name}`;
+  // Pods that do not start are part of their workload's issue when it is short of them.
+  return ids.has(`pods/${key}`) ? `pods/${key}` : `workloads/${key}`;
 }
 
 /** The issue an alert duplicates and the (trusted) alert name to mention, if any. */
@@ -97,7 +103,7 @@ function coveringIssue(
     }
   }
   const elsewhere = Object.hasOwn(COVERED_ELSEWHERE, name ?? '') ? COVERED_ELSEWHERE[name!] : undefined;
-  const id = elsewhere?.(alert.labels, inv) || undefined;
+  const id = elsewhere?.(alert.labels, inv, ids) || undefined;
   // The key of the table, not the label: what is shown is always our own word.
   return id && ids.has(id)
     ? { issueId: id, alert: Object.keys(COVERED_ELSEWHERE).find((k) => k === name)! }

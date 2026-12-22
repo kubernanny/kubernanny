@@ -3,17 +3,25 @@ import {
   evaluateFinishedPods,
   evaluatePods,
   evaluateStuckTerminating,
+  pendingOnly,
 } from '../../checks/pods.check';
 import { condition, Issue, IssueAction } from '../../checks/types';
 import { allWorkloads, readiness } from '../../discovery/discovery';
-import { rawOr, t } from '../../i18n/text';
+import { startingWorkloads } from '../../discovery/starting';
+import { rawOr, t, Text } from '../../i18n/text';
 import { Inventory, selects, Workload } from '../../inventory/inventory';
 import { CoreCheck } from '../module';
 import { ModuleContext, ModuleResult } from '../types';
 
 /** Deployments and StatefulSets without pods that would explain it (crashing pods are reported per pod). */
-export function evaluateWorkloads(inv: Inventory, explained: Set<string>): Issue[] {
+export function evaluateWorkloads(
+  inv: Inventory,
+  explained: Set<string>,
+  /** Why its pods do not start, per workload: goes into the workload's own issue. */
+  pending = new Map<string, Text>(),
+): Issue[] {
   const issues: Issue[] = [];
+  const starting = startingWorkloads(inv);
   for (const { kind, w } of allWorkloads(inv)) {
     const ns = w.metadata.namespace ?? 'default';
     const key = `${ns}/${kind}/${w.metadata.name}`;
@@ -29,20 +37,23 @@ export function evaluateWorkloads(inv: Inventory, explained: Set<string>): Issue
     const created = Date.parse(w.metadata.creationTimestamp ?? '');
     // A rollout in its first minutes is not a problem yet.
     const young = Number.isFinite(created) && inv.at.getTime() - created < 5 * 60_000;
-    if (young && !stuck) {
+    if ((young || starting.has(key)) && !stuck) {
       continue;
     }
+    const waiting = pending.get(key);
     const restart: IssueAction = { type: 'restart', kind, namespace: ns, name: w.metadata.name };
     issues.push({
       id: `workloads/${key}`,
       check: 'pods',
       severity: ready === 0 ? 'critical' : 'warning',
       title: t('workloads.title', { workload: `${ns}/${w.metadata.name}`, ready, desired }),
-      cause: stuck
-        ? rawOr(progressing?.message, t('workloads.stuck'))
-        : ready === 0
-          ? t(kind === 'DaemonSet' ? 'workloads.noneReady.daemonSet' : 'workloads.noneReady.replica')
-          : t('workloads.someNotReady', { missing: desired - ready, desired }),
+      cause: waiting
+        ? waiting
+        : stuck
+          ? rawOr(progressing?.message, t('workloads.stuck'))
+          : ready === 0
+            ? t(kind === 'DaemonSet' ? 'workloads.noneReady.daemonSet' : 'workloads.noneReady.replica')
+            : t('workloads.someNotReady', { missing: desired - ready, desired }),
       actions: [restart],
     });
   }
@@ -214,11 +225,16 @@ export class WorkloadsCheck extends CoreCheck {
 
   protected async check(ctx: ModuleContext): Promise<ModuleResult> {
     const podIssues = evaluatePods(ctx.inv.pods, ctx.now, ctx.restartOn ? await changedConfigMaps(ctx) : undefined);
-    // A workload whose crashing pods are already reported needs no second issue.
-    const explained = new Set(podIssues.map((i) => i.id.replace(/^pods\//, '')));
+    const pending = pendingOnly(ctx.inv.pods, ctx.now);
+    // A workload whose crashing pods are already reported needs no second issue. Pods that do not
+    // start are different: the workload was reported before their grace period ended, and stays the
+    // one issue (with its severity), now with the reason.
+    const explained = new Set(podIssues.map((i) => i.id.replace(/^pods\//, '')).filter((key) => !pending.has(key)));
+    const workloadIssues = evaluateWorkloads(ctx.inv, explained, pending);
+    const reported = new Set(workloadIssues.map((i) => i.id.replace(/^workloads\//, '')));
     const issues = [
-      ...podIssues,
-      ...evaluateWorkloads(ctx.inv, explained),
+      ...podIssues.filter((i) => !reported.has(i.id.replace(/^pods\//, ''))),
+      ...workloadIssues,
       ...evaluateOrphanedStatefulSetPods(ctx.inv),
       ...evaluateJobs(ctx.inv),
       ...evaluateStuckTerminating(ctx.inv.pods, ctx.inv.nodes, ctx.now),

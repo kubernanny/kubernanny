@@ -116,3 +116,42 @@ describe('API server unreachable (review: was silent)', () => {
     expect(pushed.length).toBe(before);
   });
 });
+
+describe('a module whose own read fails', () => {
+  class FlakyList extends DemoKubeClient {
+    down = false;
+    override async list<T>(path: string): Promise<T[] | null> {
+      if (this.down && path.startsWith('/apis/argoproj.io/')) {
+        throw new KubeError(503, 'try again');
+      }
+      return super.list<T>(path);
+    }
+  }
+
+  it('keeps the issues of its last good run, and a gap in between does not restart their clock', async () => {
+    process.env.CHECK_INTERVAL_SECONDS = '3600';
+    const kube = new FlakyList(undefined, 'broken');
+    const agent = new Agent({ kube });
+    const status = agent.get(StatusService);
+    const argo = () =>
+      status
+        .snapshot()
+        .issues.filter((i) => i.module === 'argocd')
+        .map((i) => [i.id, i.since]);
+    await status.refresh();
+    const before = argo();
+    expect(before.length).toBeGreaterThan(0);
+
+    kube.down = true;
+    await status.refresh();
+    await status.refresh();
+    expect(argo()).toEqual(before);
+    expect(status.snapshot().modules.find((m) => m.id === 'argocd')).toMatchObject({ status: 'error' });
+
+    kube.down = false;
+    await status.refresh();
+    expect(argo()).toEqual(before);
+    expect(status.snapshot().modules.find((m) => m.id === 'argocd')!.status).toBe('critical');
+    await agent.close();
+  });
+});

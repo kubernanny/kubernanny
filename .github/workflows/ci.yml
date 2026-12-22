@@ -237,6 +237,11 @@ jobs:
           # image-updates: off unless enabled, and no registry egress once checks.disabled names it.
           np() { render --set networkPolicy.enabled=true --set networkPolicy.egress.enabled=true --set networkPolicy.egress.internetHttps=false "$@"; }
           ! render | grep -q 'image-updates'
+          # Upgrades with --reuse-values: blocks a release added are missing from the values kept.
+          render --set logs=null --set dashboards=null --set backupCheck=null | grep -q 'kind: Deployment'
+          ! render --set logs=null | grep -q 'LOGS_CONTEXT'
+          # values.schema.json refuses a misspelled value.
+          ! render --set notifications.ntfyUrll=x >/dev/null 2>&1
           np --set imageUpdates.enabled=true | grep -q 'image-updates module'
           np --set imageUpdates.enabled=true | grep -q 'value: "image-updates"'
           ! np --set imageUpdates.enabled=true --set 'checks.disabled={image-updates}' | grep -q 'image-updates module'

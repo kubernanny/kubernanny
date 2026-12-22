@@ -110,6 +110,8 @@ describe('notifications across an agent restart (roadmap: persist notification s
     await second.notifier.update(snapshot([issue('pods/a'), issue('pods/b')]), new Date(NOW.getTime() + 60_000));
     expect(second.sent).toEqual([]);
     await second.notifier.update(snapshot([issue('pods/a')]), new Date(NOW.getTime() + 120_000));
+    expect(second.sent).toEqual([]);
+    await second.notifier.update(snapshot([issue('pods/a')]), new Date(NOW.getTime() + 300_000));
     expect(second.sent).toHaveLength(1);
     expect(second.sent[0]!.body).toBe('✅ resolved: T pods/b');
 
@@ -117,6 +119,23 @@ describe('notifications across an agent restart (roadmap: persist notification s
     const third = await pushOnlyNotifier(kube);
     await third.notifier.update(snapshot([issue('pods/a')]), new Date(NOW.getTime() + 180_000));
     expect(third.sent).toEqual([]);
+  });
+
+  it('sends the weekly report once a week, also when the agent restarts on that day', async () => {
+    const kube = new DemoKubeClient();
+    const reports: number[] = [];
+    for (let start = 0; start < 3; start++) {
+      const { notifier, sent } = await pushOnlyNotifier(kube, {
+        digest: { weekday: NOW.getDay(), hour: 0 },
+      } as Partial<Config>);
+      // The history restored from the ConfigMap: it has watched for longer than a day.
+      Object.defineProperty((notifier as unknown as { incidents: IncidentsService }).incidents, 'since', {
+        value: NOW.getTime() - 3 * 86_400_000,
+      });
+      await notifier.update(snapshot([]), new Date(NOW.getTime() + start * 60_000));
+      reports.push(sent.length);
+    }
+    expect(reports).toEqual([1, 0, 0]);
   });
 
   it('sends the same minimal text through the app channel with NOTIFY_DETAIL=minimal', async () => {

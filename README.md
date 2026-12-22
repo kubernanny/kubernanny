@@ -36,7 +36,7 @@ Open the link the container prints. `DEMO=warning` and `DEMO=healthy` show the o
 ## Install
 
 ```sh
-helm install kubernanny oci://ghcr.io/kubernanny/charts/kubernanny -n kubernanny --create-namespace
+helm install kubernanny oci://ghcr.io/kubernanny/charts/kubernanny -n kubernanny --create-namespace --set clusterName=homelab
 kubectl -n kubernanny logs deploy/kubernanny
 ```
 

@@ -21,6 +21,8 @@ const EMPTY_PLAN: NotifyPlan = { opened: [], resolved: [], escalated: [] };
 export class Notifier {
   private readonly logger = new Logger(Notifier.name);
   private readonly pushed = new Map<string, Pushed>();
+  /** Pushed issues that are gone, and since when. */
+  private readonly goneSince = new Map<string, number>();
   private digestSentFor: string | null = null;
   /** The newest snapshot: every native push carries its state for the phone's widget. */
   private latest: Snapshot | null = null;
@@ -72,7 +74,13 @@ export class Notifier {
     }
     await this.restore();
     await this.maybeSendDigest(snapshot.cluster, now);
-    const plan = planNotifications(this.pushed, snapshot.issues, now, this.config.notifyAfterSeconds * 1000);
+    const plan = planNotifications(
+      this.pushed,
+      snapshot.issues,
+      now,
+      this.config.notifyAfterSeconds * 1000,
+      this.goneSince,
+    );
     const push = formatPush(snapshot.cluster, plan, this.config.notifyDetail, this.config.language);
     if (!push) {
       return;
@@ -86,6 +94,7 @@ export class Notifier {
     }
     for (const r of plan.resolved) {
       this.pushed.delete(r.id);
+      this.goneSince.delete(r.id);
     }
     await this.store?.save(this.pushed);
   }
@@ -101,7 +110,7 @@ export class Notifier {
       return;
     }
     const week = weekKey(now);
-    if (this.digestSentFor === week) {
+    if (this.digestSentFor === week || this.store?.reportWeek === week) {
       return;
     }
     const push = formatDigest(
@@ -115,6 +124,10 @@ export class Notifier {
     const delivered = await this.deliver(cluster, push, EMPTY_PLAN);
     if (delivered) {
       this.digestSentFor = week;
+      if (this.store) {
+        this.store.reportWeek = week;
+        await this.store.save(this.pushed);
+      }
     }
   }
 

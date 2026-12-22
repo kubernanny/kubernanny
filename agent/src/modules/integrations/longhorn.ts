@@ -13,6 +13,7 @@ import { longhornDetails, LonghornReplica } from '../details';
 import { bytes, pct } from '../format';
 import { Integration } from '../module';
 import { LonghornNode, ModuleContext, ModuleResult, Stat } from '../types';
+import { optionalList } from './util';
 
 /** A Longhorn setting: its value sits at the top level, as a string. */
 interface LonghornSetting {
@@ -42,11 +43,11 @@ export class LonghornIntegration extends Integration {
   protected async inspect(ctx: ModuleContext): Promise<ModuleResult> {
     const [volumes, nodes, backups, targets, replicas, settings] = await Promise.all([
       ctx.kube.list<LonghornVolume>('/apis/longhorn.io/v1beta2/volumes'),
-      ctx.kube.list<LonghornNode>('/apis/longhorn.io/v1beta2/nodes').catch(() => null),
-      ctx.kube.list<LonghornBackup>('/apis/longhorn.io/v1beta2/backups').catch(() => null),
-      ctx.kube.list<LonghornBackupTarget>('/apis/longhorn.io/v1beta2/backuptargets').catch(() => null),
+      optionalList<LonghornNode>(ctx, '/apis/longhorn.io/v1beta2/nodes'),
+      optionalList<LonghornBackup>(ctx, '/apis/longhorn.io/v1beta2/backups'),
+      optionalList<LonghornBackupTarget>(ctx, '/apis/longhorn.io/v1beta2/backuptargets'),
       ctx.kube.list<LonghornReplica>('/apis/longhorn.io/v1beta2/replicas').catch(() => null),
-      ctx.kube.list<LonghornSetting>('/apis/longhorn.io/v1beta2/settings').catch(() => null),
+      optionalList<LonghornSetting>(ctx, '/apis/longhorn.io/v1beta2/settings'),
     ]);
     const detachedSetting = settings?.find((s) => s.metadata.name === 'allow-recurring-job-while-volume-detached');
     ctx.data.longhornVolumes = volumes ?? [];

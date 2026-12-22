@@ -76,6 +76,8 @@ export interface ModuleResult {
   instances?: ComponentInstance[];
   /** One line under the name: what is going on right now. */
   summary: Text;
+  /** The module could judge only part of what it should (the rest is in `issues`): it shows as not checkable, with this. */
+  error?: Text;
   /** Vulnerabilities only: advisories someone marked as not applicable, shown on the module sheet. */
   accepted?: AcceptedAdvisory[];
   canAccept?: boolean;
@@ -113,6 +115,8 @@ export interface RunData {
   longhornBackupTargets?: LonghornBackupTarget[];
   etcdSnapshots?: EtcdSnapshot[];
   veleroBackups?: VeleroBackup[];
+  /** How old the newest backup of a Velero schedule may be, in hours. */
+  veleroLimit?: (schedule: string) => number;
   /** Argo CD's Applications of this run, for the workloads view (which app manages a workload, its sync state). */
   argocdApps?: ArgoApplication[];
   /** Workloads (`<ns>/<kind>/<name>`) with a fresh Trivy Operator report; the built-in vulnerability lookup steps back for components they cover. */
@@ -144,6 +148,8 @@ export interface ModuleContext {
   /** Set when a Prometheus was found (or PROMETHEUS_URL is set). */
   prom: Prometheus | null;
   data: RunData;
+  /** What each module found in its last good run; a module that fails keeps those (status/run-modules.ts). */
+  lastIssues?: ReadonlyMap<string, Issue[]>;
   /** The components discovered in this run (core checks that look across components read them). */
   detected?: Detected[];
   /** The vulnerability database; set by the run loop, kept across runs for its cache. */

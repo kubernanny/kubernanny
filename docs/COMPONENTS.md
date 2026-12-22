@@ -10,135 +10,135 @@ This file is checked against the catalog by `agent/src/docs.spec.ts`: a componen
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `longhorn` | Longhorn | Repliziertes Block-Storage über alle Nodes. | yes |
-| `local-path` | Local Path Provisioner | Volumes direkt auf der Platte eines Nodes. |  |
-| `rook-ceph` | Rook Ceph | Ceph-Cluster als Operator. | yes |
-| `openebs` | OpenEBS | Container Attached Storage. |  |
-| `minio` | MinIO | S3-kompatibler Objektspeicher. |  |
-| `nfs-provisioner` | NFS Provisioner | Volumes auf einem NFS-Share. |  |
+| `longhorn` | Longhorn | Replicated block storage across all nodes. | yes |
+| `local-path` | Local Path Provisioner | Volumes straight on a node's disk. |  |
+| `rook-ceph` | Rook Ceph | Ceph cluster run by an operator. | yes |
+| `openebs` | OpenEBS | Container attached storage. |  |
+| `minio` | MinIO | S3-compatible object storage. |  |
+| `nfs-provisioner` | NFS Provisioner | Volumes on an NFS share. |  |
 
 ## GitOps
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `argocd` | Argo CD | Hält den Cluster im Stand des Git-Repos. | yes |
-| `argocd-image-updater` | Argo CD Image Updater | Setzt neue Image-Tags in Argo-Apps. |  |
-| `flux` | Flux | GitOps-Controller der CNCF. | yes |
-| `renovate` | Renovate | Hält Abhängigkeiten aktuell. |  |
+| `argocd` | Argo CD | Keeps the cluster in step with the Git repository. | yes |
+| `argocd-image-updater` | Argo CD Image Updater | Writes new image tags into Argo apps. |  |
+| `flux` | Flux | The CNCF GitOps controller. | yes |
+| `renovate` | Renovate | Keeps dependencies up to date. |  |
 
 ## Databases
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `cnpg` | CloudNativePG | PostgreSQL-Operator mit Replikation und Backups. | yes |
-| `postgres` | PostgreSQL | Datenbank. |  |
-| `mariadb` | MariaDB / MySQL | Datenbank. |  |
-| `redis` | Redis / Valkey | In-Memory-Speicher und Cache. |  |
-| `mongodb` | MongoDB | Dokumentendatenbank. |  |
+| `cnpg` | CloudNativePG | PostgreSQL operator with replication and backups. | yes |
+| `postgres` | PostgreSQL | Database. |  |
+| `mariadb` | MariaDB / MySQL | Database. |  |
+| `redis` | Redis / Valkey | In-memory store and cache. |  |
+| `mongodb` | MongoDB | Document database. |  |
 
 ## Certificates
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `cert-manager` | cert-manager | Stellt TLS-Zertifikate aus und verlängert sie. | yes |
+| `cert-manager` | cert-manager | Issues and renews TLS certificates. | yes |
 
 ## Observability
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `prometheus` | Prometheus | Sammelt Metriken und wertet Regeln aus. | yes |
-| `alertmanager` | Alertmanager | Verteilt und gruppiert Alerts. | yes |
-| `prometheus-operator` | Prometheus Operator | Verwaltet Prometheus und Alertmanager. |  |
-| `grafana` | Grafana | Dashboards für Metriken und Logs. | yes |
-| `loki` | Loki | Speichert und durchsucht Logs. | yes |
-| `promtail` | Promtail | Schickt Container-Logs an Loki. |  |
-| `alloy` | Grafana Alloy | Sammelt Metriken, Logs und Traces. |  |
-| `tempo` | Tempo | Speichert Traces. |  |
-| `kube-state-metrics` | kube-state-metrics | Metriken über Kubernetes-Objekte. |  |
-| `node-exporter` | Node Exporter | Metriken der Nodes (CPU, Platte, Netz). |  |
-| `blackbox-exporter` | Blackbox Exporter | Prüft Endpunkte von außen. |  |
-| `uptime-kuma` | Uptime Kuma | Erreichbarkeit von Diensten. | yes (with `UPTIME_KUMA_STATUS_PAGE`) |
-| `gatus` | Gatus | Statusseite und Erreichbarkeitsprüfungen. | yes |
-| `metrics-server` | metrics-server | Aktuelle CPU- und RAM-Werte für kubectl top und HPA. | yes |
+| `prometheus` | Prometheus | Collects metrics and evaluates rules. | yes |
+| `alertmanager` | Alertmanager | Groups and routes alerts. | yes |
+| `prometheus-operator` | Prometheus Operator | Manages Prometheus and Alertmanager. |  |
+| `grafana` | Grafana | Dashboards for metrics and logs. | yes |
+| `loki` | Loki | Stores and searches logs. | yes |
+| `promtail` | Promtail | Ships container logs to Loki. |  |
+| `alloy` | Grafana Alloy | Collects metrics, logs and traces. |  |
+| `tempo` | Tempo | Stores traces. |  |
+| `kube-state-metrics` | kube-state-metrics | Metrics about Kubernetes objects. |  |
+| `node-exporter` | Node Exporter | Node metrics (CPU, disk, network). |  |
+| `blackbox-exporter` | Blackbox Exporter | Probes endpoints from the outside. |  |
+| `uptime-kuma` | Uptime Kuma | Uptime of services. | yes (with `UPTIME_KUMA_STATUS_PAGE`) |
+| `gatus` | Gatus | Status page and uptime checks. | yes |
+| `metrics-server` | metrics-server | Current CPU and memory figures for kubectl top and HPAs. | yes |
 
 ## Networking
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `traefik` | Traefik | Ingress-Controller und Reverse Proxy. | yes (with Prometheus) |
-| `ingress-nginx` | ingress-nginx | Ingress-Controller. | yes (with Prometheus) |
-| `coredns` | CoreDNS | DNS im Cluster. |  |
-| `cilium` | Cilium | Netzwerk-Plugin (CNI). |  |
-| `calico` | Calico / Canal | Netzwerk-Plugin (CNI). |  |
-| `flannel` | Flannel | Netzwerk-Plugin (CNI). |  |
-| `metallb` | MetalLB | LoadBalancer-IPs im eigenen Netz. |  |
-| `kube-vip` | kube-vip | Virtuelle IP für API und Services. |  |
-| `external-dns` | ExternalDNS | Pflegt DNS-Einträge aus Ingresses. |  |
-| `cloudflared` | Cloudflare Tunnel | Tunnel ins Internet ohne offene Ports. |  |
-| `tailscale` | Tailscale | VPN zwischen Geräten. |  |
+| `traefik` | Traefik | Ingress controller and reverse proxy. | yes (with Prometheus) |
+| `ingress-nginx` | ingress-nginx | Ingress controller. | yes (with Prometheus) |
+| `coredns` | CoreDNS | DNS inside the cluster. |  |
+| `cilium` | Cilium | Network plugin (CNI). |  |
+| `calico` | Calico / Canal | Network plugin (CNI). |  |
+| `flannel` | Flannel | Network plugin (CNI). |  |
+| `metallb` | MetalLB | LoadBalancer IPs on your own network. |  |
+| `kube-vip` | kube-vip | Virtual IP for the API and services. |  |
+| `external-dns` | ExternalDNS | Keeps DNS records in step with ingresses. |  |
+| `cloudflared` | Cloudflare Tunnel | Tunnel to the internet without open ports. |  |
+| `tailscale` | Tailscale | VPN between devices. |  |
 | `wireguard` | WireGuard | VPN. |  |
-| `pihole` | Pi-hole / AdGuard | DNS mit Werbeblocker. |  |
+| `pihole` | Pi-hole / AdGuard | DNS with an ad blocker. |  |
 
 ## Security
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `infisical` | Infisical | Secret-Verwaltung. | yes |
-| `external-secrets` | External Secrets | Holt Secrets aus externen Tresoren. | yes |
-| `sealed-secrets` | Sealed Secrets | Verschlüsselte Secrets im Git. |  |
-| `vault` | Vault | Secret-Tresor. |  |
-| `kyverno` | Kyverno | Richtlinien für Ressourcen. | yes |
-| `trivy` | Trivy Operator | Prüft jedes Image im Cluster auf bekannte Schwachstellen. | yes |
-| `gatekeeper` | OPA Gatekeeper | Richtlinien für Ressourcen mit Open Policy Agent. | yes |
-| `authentik` | authentik | Single Sign-On. |  |
-| `keycloak` | Keycloak | Single Sign-On. |  |
-| `crowdsec` | CrowdSec | Erkennt und blockt Angriffe. |  |
+| `infisical` | Infisical | Secret management. | yes |
+| `external-secrets` | External Secrets | Pulls secrets from external vaults. | yes |
+| `sealed-secrets` | Sealed Secrets | Encrypted secrets in Git. |  |
+| `vault` | Vault | Secret vault. |  |
+| `kyverno` | Kyverno | Policies for resources. | yes |
+| `trivy` | Trivy Operator | Scans every image in the cluster for known vulnerabilities. | yes |
+| `gatekeeper` | OPA Gatekeeper | Policies for resources with Open Policy Agent. | yes |
+| `authentik` | authentik | Single sign-on. |  |
+| `keycloak` | Keycloak | Single sign-on. |  |
+| `crowdsec` | CrowdSec | Detects and blocks attacks. |  |
 
 ## Maintenance
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `kured` | kured | Startet Nodes nach Updates nacheinander neu. | yes |
-| `system-upgrade-controller` | System Upgrade Controller | Aktualisiert k3s/RKE2 nach Plänen. | yes |
-| `descheduler` | Descheduler | Verteilt Pods neu auf die Nodes. |  |
-| `reloader` | Reloader | Startet Pods bei geänderten Secrets neu. |  |
-| `keel` | Keel | Aktualisiert Images automatisch. |  |
+| `kured` | kured | Reboots nodes one by one after updates. | yes |
+| `system-upgrade-controller` | System Upgrade Controller | Upgrades k3s/RKE2 according to plans. | yes |
+| `descheduler` | Descheduler | Spreads pods across the nodes again. |  |
+| `reloader` | Reloader | Restarts pods when their secrets change. |  |
+| `keel` | Keel | Updates images automatically. |  |
 
 ## Backup
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `velero` | Velero | Backups von Ressourcen und Volumes. | yes |
-| `k8up` | K8up | Backups mit restic. |  |
-| `volsync` | VolSync | Repliziert und sichert Volumes. |  |
+| `velero` | Velero | Backups of resources and volumes. | yes |
+| `k8up` | K8up | Backups with restic. |  |
+| `volsync` | VolSync | Replicates and backs up volumes. |  |
 
 ## Platform
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `rancher` | Rancher | Verwaltungsoberfläche für Cluster. |  |
-| `portainer` | Portainer | Verwaltungsoberfläche. |  |
-| `harbor` | Harbor | Eigene Container-Registry. |  |
-| `registry` | Registry | Container-Registry. |  |
-| `kubernanny` | Kubernanny | Dieser Agent. |  |
+| `rancher` | Rancher | Cluster management UI. |  |
+| `portainer` | Portainer | Management UI. |  |
+| `harbor` | Harbor | Your own container registry. |  |
+| `registry` | Registry | Container registry. |  |
+| `kubernanny` | Kubernanny | This agent. |  |
 
 ## Self-hosted apps
 
 | Id | Component | What it is | Deep check |
 |---|---|---|---|
-| `nextcloud` | Nextcloud | Dateien, Kalender, Kontakte. |  |
-| `immich` | Immich | Fotos und Videos. |  |
-| `jellyfin` | Jellyfin | Mediaserver. |  |
-| `plex` | Plex | Mediaserver. |  |
-| `home-assistant` | Home Assistant | Hausautomation. |  |
-| `vaultwarden` | Vaultwarden | Passwort-Manager. |  |
-| `paperless` | Paperless-ngx | Dokumentenarchiv. |  |
-| `gitea` | Gitea / Forgejo | Git-Hosting. |  |
+| `nextcloud` | Nextcloud | Files, calendars, contacts. |  |
+| `immich` | Immich | Photos and videos. |  |
+| `jellyfin` | Jellyfin | Media server. |  |
+| `plex` | Plex | Media server. |  |
+| `home-assistant` | Home Assistant | Home automation. |  |
+| `vaultwarden` | Vaultwarden | Password manager. |  |
+| `paperless` | Paperless-ngx | Document archive. |  |
+| `gitea` | Gitea / Forgejo | Git hosting. |  |
 | `discourse` | Discourse | Forum. |  |
-| `weblate` | Weblate | Übersetzungsplattform. |  |
-| `pgadmin` | pgAdmin | Oberfläche für PostgreSQL. |  |
-| `n8n` | n8n | Automatisierungen. |  |
-| `mealie` | Mealie | Rezepte. |  |
+| `weblate` | Weblate | Translation platform. |  |
+| `pgadmin` | pgAdmin | UI for PostgreSQL. |  |
+| `n8n` | n8n | Automations. |  |
+| `mealie` | Mealie | Recipes. |  |
 
 ## Adding one
 

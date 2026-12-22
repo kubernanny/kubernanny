@@ -17,11 +17,11 @@ import { ModuleContext, RunData } from '../modules/types';
 import { AcceptanceService } from '../modules/vulnerabilities/acceptance.service';
 import { VulnDb } from '../modules/vulnerabilities/osv-client';
 import { vulnDbFor } from '../modules/vulnerabilities/vuln-db';
-import { Notifier } from '../notify/notifier';
+import { goneHoldMs, Notifier } from '../notify/notifier';
 import { SettingsService } from '../settings/settings.service';
 import { SilenceService } from '../silence/silence.service';
 import { AGENT_BUILD, AGENT_COMMIT, AGENT_VERSION } from '../version';
-import { mergeIssues, runComponent, runCoreCheck } from './run-modules';
+import { mergeIssues, ModuleOutcome, runComponent, runCoreCheck } from './run-modules';
 import { runTiming } from './run-timing';
 import { buildOverview, IssueView, lightFor, scoreFor, SEVERITY_RANK, Snapshot } from './snapshot';
 
@@ -45,6 +45,10 @@ export class StatusService {
   private runData: RunData = {};
   private promClient: Prometheus | null = null;
   private readonly firstSeen = new Map<string, Date>();
+  /** Issues that are gone, and since when: one that comes back within the hold keeps its `since`. */
+  private readonly goneSince = new Map<string, number>();
+  /** The issues of every module's last good run, for the runs in which it fails. */
+  private readonly lastIssues = new Map<string, Issue[]>();
   private timer?: NodeJS.Timeout;
   private running: Promise<void> | null = null;
   /** Consecutive runs that could not read the cluster, and since when. */
@@ -238,7 +242,7 @@ export class StatusService {
   private async buildSnapshot(inv: Inventory, now: Date, started: number, inventoryMs = 0): Promise<Snapshot> {
     const detected = discover(inv, this.config.customComponents);
     const data: RunData = {};
-    const base = { inv, kube: this.kube, config: this.config, now, data };
+    const base = { inv, kube: this.kube, config: this.config, now, data, lastIssues: this.lastIssues };
     const prom = findPrometheus(base, detected);
     const ctx: ModuleContext = {
       ...base,
@@ -291,6 +295,7 @@ export class StatusService {
       ),
     );
     const t2 = Date.now();
+    this.rememberIssues([...core, ...components]);
     const byId = mergeIssues(core, components);
     // An Alertmanager alert that is the same as a built-in issue shows once, as the built-in one.
     dedupeAlerts(
@@ -388,18 +393,41 @@ export class StatusService {
     };
   }
 
+  /** Keeps what the modules that ran through found; one that is switched off or gone is forgotten. */
+  private rememberIssues(outcomes: ModuleOutcome[]): void {
+    const ran = new Set(outcomes.map((o) => o.view.id));
+    for (const id of [...this.lastIssues.keys()]) {
+      if (!ran.has(id)) {
+        this.lastIssues.delete(id);
+      }
+    }
+    for (const o of outcomes) {
+      if (!o.failed) {
+        this.lastIssues.set(o.view.id, o.issues);
+      }
+    }
+  }
+
   /** Adds `since` (first seen) and `silencedUntil`, forgets issues that are gone, and orders by severity. */
   private withHistory(found: (Issue & { module: string })[], now: Date): IssueView[] {
     const ids = new Set(found.map((i) => i.id));
     for (const id of ids) {
+      this.goneSince.delete(id);
       if (!this.firstSeen.has(id)) {
         this.firstSeen.set(id, now);
       }
     }
     if (found.every((i) => i.id !== UNREACHABLE_ISSUE_ID)) {
       for (const id of [...this.firstSeen.keys()]) {
-        if (!ids.has(id)) {
+        if (ids.has(id)) {
+          continue;
+        }
+        const gone = this.goneSince.get(id) ?? now.getTime();
+        this.goneSince.set(id, gone);
+        // A problem that comes and goes is one problem: it keeps the time it began.
+        if (now.getTime() - gone >= goneHoldMs(this.config.notifyAfterSeconds * 1000)) {
           this.firstSeen.delete(id);
+          this.goneSince.delete(id);
         }
       }
     }
