@@ -81,19 +81,27 @@ describe('hostile peers', () => {
   // eslint-disable-next-line no-underscore-dangle -- ws has no public way to it
   const rawOf = (ws: WebSocket) => (ws as unknown as { _socket: Socket })._socket;
 
-  /** Stops reading, then sends `message` `times` times. */
+  /** `message` as a client's WebSocket frame on the wire; a mask of zeros leaves the payload as it is. */
+  function clientFrame(message: string | Uint8Array): Buffer {
+    const payload = Buffer.from(message as Uint8Array);
+    const opcode = typeof message === 'string' ? 0x81 : 0x82;
+    const length = payload.length < 126 ? [payload.length] : [126, payload.length >> 8, payload.length & 0xff];
+    return Buffer.concat([Buffer.from([opcode, 0x80 | length[0]!, ...length.slice(1), 0, 0, 0, 0]), payload]);
+  }
+
+  /**
+   * Stops reading, then sends `message` `times` times. In blocks of 5000:
+   * a write per message piles up thousands of tiny buffers, which the CI's
+   * kernel refuses with EINVAL, and the peer is gone before the test is.
+   */
   async function flood(ws: WebSocket, message: string | Uint8Array, times: number) {
     const raw = rawOf(ws);
     raw.pause();
-    for (let i = 0; i < times; i++) {
-      ws.send(message);
-      if (i % 5000 === 0) {
-        await new Promise((r) => setTimeout(r, 1));
-      }
+    const perBlock = 5000;
+    const block = Buffer.concat(Array<Buffer>(perBlock).fill(clientFrame(message)));
+    for (let sent = 0; sent < times && raw.writable; sent += perBlock) {
+      await new Promise((r) => raw.write(block, r));
     }
-    await new Promise<void>((r) => {
-      ws.send('last', () => r());
-    });
     await new Promise((r) => setTimeout(r, 200));
   }
 
