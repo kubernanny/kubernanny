@@ -143,6 +143,7 @@ export const CATALOG: CatalogEntry[] = [
     icon: 'git-pull-request-outline',
     images: img('renovate/renovate'),
     description: t('component.renovate'),
+    osv: { ecosystem: 'npm', name: 'renovate' },
   },
 
   // databases
@@ -231,6 +232,7 @@ export const CATALOG: CatalogEntry[] = [
       'sealed-secrets-controller',
     ),
     description: t('component.sealed-secrets'),
+    osv: { ecosystem: 'Go', name: 'github.com/bitnami-labs/sealed-secrets' },
   },
   {
     id: 'vault',
@@ -306,6 +308,7 @@ export const CATALOG: CatalogEntry[] = [
     icon: 'notifications-outline',
     images: img('prometheus/alertmanager'),
     description: t('component.alertmanager'),
+    osv: { ecosystem: 'Go', name: 'github.com/prometheus/alertmanager' },
   },
   {
     id: 'prometheus-operator',
@@ -386,6 +389,7 @@ export const CATALOG: CatalogEntry[] = [
     icon: 'pulse-outline',
     images: img('louislam/uptime-kuma'),
     description: t('component.uptime-kuma'),
+    osv: { ecosystem: 'npm', name: 'uptime-kuma' },
   },
   {
     id: 'gatus',
@@ -667,6 +671,7 @@ export const CATALOG: CatalogEntry[] = [
     icon: 'home-outline',
     images: img('home-assistant/home-assistant', 'homeassistant/home-assistant'),
     description: t('component.home-assistant'),
+    osv: { ecosystem: 'PyPI', name: 'homeassistant', calver: true },
   },
   {
     id: 'vaultwarden',
