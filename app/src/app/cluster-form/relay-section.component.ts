@@ -69,7 +69,7 @@ export class RelaySectionComponent {
   async toggleRelay(): Promise<void> {
     const cluster = this.cluster();
     if (cluster) {
-      await this.store.save({ ...cluster, relayOff: !cluster.relayOff });
+      await this.store.update(cluster.id, { relayOff: !cluster.relayOff });
     }
   }
 }

@@ -36,6 +36,8 @@ export class ClusterDataStore {
   private readonly language = inject(LanguageService);
   private cluster: ClusterConfig | null = null;
   private readonly wanted = new Set<Key>();
+  /** Counts the requests per view: only the last one asked may answer (another time range, a slow poll). */
+  private readonly asked = new Map<Key, number>();
 
   readonly nodes = signal<Loadable<NodeView[]>>(idle());
   readonly workloads = signal<Loadable<WorkloadView[]>>(idle());
@@ -102,19 +104,24 @@ export class ClusterDataStore {
       return;
     }
     const target = this[key] as ReturnType<typeof signal<Loadable<unknown>>>;
+    const n = (this.asked.get(key) ?? 0) + 1;
+    this.asked.set(key, n);
+    const current = () => this.asked.get(key) === n && this.cluster?.id === cluster.id;
     target.update((s) => ({ ...s, loading: true }));
     try {
       const value = await this.fetch(cluster, key);
-      if (this.cluster?.id === cluster.id) {
+      if (current()) {
         target.set({ value, error: null, loading: false });
       }
     } catch (err) {
       // Keep the last value: it is still the best we know.
-      target.update((s) => ({
-        ...s,
-        error: describeError(err, this.language.translator()),
-        loading: false,
-      }));
+      if (current()) {
+        target.update((s) => ({
+          ...s,
+          error: describeError(err, this.language.translator()),
+          loading: false,
+        }));
+      }
     }
   }
 

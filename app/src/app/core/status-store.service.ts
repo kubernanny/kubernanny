@@ -34,8 +34,14 @@ export class StatusStore {
   private readonly state = signal<Record<string, ClusterState>>({});
   readonly states = this.state.asReadonly();
   private timer?: ReturnType<typeof setInterval>;
-  /** The round of refreshAll() under way, if any. */
-  private round?: Promise<void>;
+  /** The pages that want polling. A page entering starts before the one it covers has stopped. */
+  private readonly watchers = new Set<object>();
+  /** The question under way per cluster, joined by whoever asks the same meanwhile. */
+  private readonly asking = new Map<string, { what: string; done: Promise<void> }>();
+  /** Numbers every question, so an answer that arrives after a newer one is dropped. */
+  private asked = 0;
+  private readonly latest = new Map<string, number>();
+  private readonly applied = new Map<string, number>();
   /** When each cluster was last asked for its relay (see learnRelay). */
   private readonly relayAsked = new Map<string, number>();
 
@@ -48,56 +54,91 @@ export class StatusStore {
         void this.refreshAll();
       }
     });
-    const onVisibility = () => (document.hidden ? this.stop() : this.start());
+    const onVisibility = () => (document.hidden ? this.halt() : this.poll());
     document.addEventListener('visibilitychange', onVisibility);
-    const resume = App.addListener('resume', () => this.start()).catch(() => undefined);
-    const pause = App.addListener('pause', () => this.stop()).catch(() => undefined);
+    const resume = App.addListener('resume', () => this.poll()).catch(() => undefined);
+    const pause = App.addListener('pause', () => this.halt()).catch(() => undefined);
     inject(DestroyRef).onDestroy(() => {
       document.removeEventListener('visibilitychange', onVisibility);
       void resume.then((h) => h?.remove());
       void pause.then((h) => h?.remove());
-      this.stop();
+      this.halt();
     });
   }
 
-  start(): void {
-    this.stop();
-    void this.refreshAll();
-    this.timer = setInterval(() => void this.refreshAll(), POLL_MS);
+  /** Polls while at least one page watches. */
+  start(page: object): void {
+    this.watchers.add(page);
+    this.poll();
   }
 
-  stop(): void {
+  stop(page: object): void {
+    this.watchers.delete(page);
+    if (this.watchers.size === 0) {
+      this.halt();
+    }
+  }
+
+  private poll(): void {
+    this.halt();
+    void this.refreshAll();
+    if (this.watchers.size > 0) {
+      this.timer = setInterval(() => void this.refreshAll(), POLL_MS);
+    }
+  }
+
+  private halt(): void {
     clearInterval(this.timer);
     this.timer = undefined;
   }
 
-  /**
-   * Asks every agent. A round already running is joined rather than started
-   * again (a resume and the widget's refresh button arrive together), unless
-   * `force` asks for fresh checks.
-   */
-  refreshAll(force = false): Promise<void> {
-    if (!force && this.round) {
-      return this.round;
-    }
-    const round = (async () => {
-      await this.clusters.loaded;
-      await Promise.all(this.clusters.clusters().map((c) => this.refresh(c, force)));
-    })();
-    if (!force) {
-      this.round = round.finally(() => (this.round = undefined));
-      return this.round;
-    }
-    return round;
+  /** Asks every agent; one that does not answer holds up only itself. */
+  async refreshAll(force = false): Promise<void> {
+    await this.clusters.loaded;
+    await Promise.all(this.clusters.clusters().map((c) => this.refresh(c, force)));
   }
 
-  /** `force` asks the agent to run its checks now instead of answering from its last run. */
-  async refresh(cluster: ClusterConfig, force = false): Promise<void> {
+  /**
+   * Asks one agent. The same question already under way is joined rather than
+   * asked again (a resume and the widget's refresh button arrive together);
+   * `force` always asks, for checks run now instead of the last run's answer.
+   */
+  refresh(cluster: ClusterConfig, force = false): Promise<void> {
+    const { url, relayUrl, relayOff, deviceKey } = cluster;
+    const what = JSON.stringify([url, relayUrl, relayOff, deviceKey, this.language.lang()]);
+    const running = this.asking.get(cluster.id);
+    if (!force && running?.what === what) {
+      return running.done;
+    }
+    const done = this.ask(cluster, force);
+    if (!force) {
+      const entry = { what, done };
+      this.asking.set(cluster.id, entry);
+      void done.finally(() => {
+        if (this.asking.get(cluster.id) === entry) {
+          this.asking.delete(cluster.id);
+        }
+      });
+    }
+    return done;
+  }
+
+  private async ask(cluster: ClusterConfig, force: boolean): Promise<void> {
+    const n = ++this.asked;
+    this.latest.set(cluster.id, n);
     this.patch(cluster.id, { loading: true });
+    const answered = (change: Pick<ClusterState, 'error'> & Partial<ClusterState>) => {
+      // A question asked later has its answer already, or the cluster was removed meanwhile.
+      if (n <= (this.applied.get(cluster.id) ?? 0)) {
+        return;
+      }
+      this.applied.set(cluster.id, n);
+      this.patch(cluster.id, { ...change, loading: this.latest.get(cluster.id) !== n });
+    };
     for (let attempt = 0; ; attempt++) {
       try {
         const snapshot = await this.client.status(cluster, force);
-        this.patch(cluster.id, { snapshot, error: null, loading: false });
+        answered({ snapshot, error: null });
         void this.learnRelay(cluster);
         return;
       } catch (err) {
@@ -107,10 +148,7 @@ export class StatusStore {
           continue;
         }
         // Keep the last snapshot: it is still the best we know, shown as stale.
-        this.patch(cluster.id, {
-          error: describeError(err, this.language.translator()),
-          loading: false,
-        });
+        answered({ error: describeError(err, this.language.translator()) });
         return;
       }
     }
@@ -134,8 +172,8 @@ export class StatusStore {
       const info = await this.client.info(cluster);
       const current = this.clusters.find(cluster.id);
       const change = current ? adoptedRelay(current, info) : null;
-      if (current && change) {
-        await this.clusters.save({ ...current, ...change });
+      if (change) {
+        await this.clusters.update(cluster.id, change);
       }
     } catch {
       // not now
@@ -145,6 +183,8 @@ export class StatusStore {
   forget(id: string): void {
     const { [id]: _, ...rest } = this.state();
     this.state.set(rest);
+    this.asking.delete(id);
+    this.applied.set(id, this.asked);
   }
 
   private patch(id: string, change: Partial<ClusterState>): void {

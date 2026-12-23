@@ -1,6 +1,7 @@
 /* Shared by the settings page and its sections, so each section looks as it did inline. */
 label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem;
 }
 label span {
@@ -9,6 +10,7 @@ label span {
   font-weight: 600;
 }
 input {
+  min-width: 0;
   padding: 0.8rem 1rem;
   border-radius: var(--radius-m);
   border: 1px solid var(--line);

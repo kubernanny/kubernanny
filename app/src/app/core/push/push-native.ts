@@ -33,7 +33,8 @@ interface KubernannyPushPlugin {
     agentKey: string;
     clusterId: string;
   }): Promise<void>;
-  removeKey(options: { kid: string }): Promise<void>;
+  /** `clusterId`: push is off for this cluster, so its live notification goes too (nothing would end it later). */
+  removeKey(options: { kid: string; clusterId?: string }): Promise<void>;
   /** The authenticity marker (push-marker.ts), kept next to the push keys and nowhere else. */
   getMarker(): Promise<{ marker: string | null }>;
   setMarker(options: { marker: string }): Promise<void>;
@@ -90,8 +91,8 @@ export class PushNative {
     return native.storeKey(options);
   }
 
-  async removeKey(kid: string): Promise<void> {
-    await native.removeKey({ kid }).catch(() => undefined);
+  async removeKey(kid: string, clusterId?: string): Promise<void> {
+    await native.removeKey({ kid, ...(clusterId ? { clusterId } : {}) }).catch(() => undefined);
   }
 
   /** Null when none was chosen yet, and in builds without the plugin. */

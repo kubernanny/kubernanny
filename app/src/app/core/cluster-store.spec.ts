@@ -83,4 +83,20 @@ describe('ClusterStore', () => {
     );
     expect(vault.keys.get(saved.id)).toBe('new-key');
   });
+
+  it('updates single fields of what is stored now, and never brings back a removed cluster', async () => {
+    const store = await open();
+    const saved = await store.save(cluster);
+    await store.update(saved.id, { widgetOff: true });
+    await store.update(saved.id, { relayUrl: 'https://relay.example' });
+    expect(store.find(saved.id)).toEqual({
+      ...saved,
+      widgetOff: true,
+      relayUrl: 'https://relay.example',
+    });
+    expect(await storedList()).not.toContain('secret-key');
+    await store.remove(saved.id);
+    expect(await store.update(saved.id, { name: 'late' })).toBeUndefined();
+    expect(store.clusters()).toEqual([]);
+  });
 });

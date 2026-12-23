@@ -64,6 +64,25 @@ export class ClusterStore {
     return saved;
   }
 
+  /**
+   * Changes some fields of a stored cluster, read at this moment: what someone
+   * else changed since the caller last looked stays. Undefined when the
+   * cluster was removed meanwhile, which a late answer must not undo.
+   */
+  async update(
+    id: string,
+    change: Partial<Omit<ClusterConfig, 'id' | 'agentKey' | 'deviceKey'>>,
+  ): Promise<ClusterConfig | undefined> {
+    const before = this.find(id);
+    if (!before) {
+      return undefined;
+    }
+    const saved: ClusterConfig = { ...before, ...change };
+    this.state.set(this.state().map((c) => (c.id === id ? saved : c)));
+    await this.persist();
+    return saved;
+  }
+
   /** Adds the three demo clusters (red, yellow, green) once; they answer on the device, see DemoAgent. */
   async addDemo(): Promise<void> {
     await this.loaded;

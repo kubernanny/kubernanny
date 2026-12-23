@@ -188,6 +188,10 @@ public class KubernannyPushPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHand
             SecItemDelete(query("deadman.\(kid)") as CFDictionary)
             SecItemDelete(query("heard.\(kid)") as CFDictionary)
         }
+        // Push is off for the cluster: no later push would end its Live Activity.
+        if let clusterId = call.getString("clusterId") {
+            NotificationCenter.default.post(name: Notification.Name("KubernannyLiveEnded"), object: nil, userInfo: ["clusterId": clusterId])
+        }
         call.resolve()
     }
 

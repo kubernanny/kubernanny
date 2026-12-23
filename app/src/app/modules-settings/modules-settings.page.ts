@@ -240,7 +240,7 @@ export function settingsSections(
                         <ion-toggle
                           [checked]="r.on"
                           [disabled]="saving()"
-                          (ionChange)="toggle(r, $event.detail.checked)"
+                          (ionChange)="toggle(r, $event.detail.checked, $event.target)"
                           [attr.aria-label]="r.title"
                         />
                       }
@@ -351,6 +351,8 @@ export function settingsSections(
     }
     li div {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      overflow-wrap: anywhere;
       gap: 0.15rem;
       min-width: 0;
     }
@@ -429,7 +431,7 @@ export class ModulesSettingsPage implements OnInit {
     }
   }
 
-  async toggle(row: Row, on: boolean): Promise<void> {
+  async toggle(row: Row, on: boolean, control: { checked: boolean }): Promise<void> {
     if (!this.cluster || on === row.on) {
       return;
     }
@@ -438,8 +440,8 @@ export class ModulesSettingsPage implements OnInit {
       this.view.set(await this.client.changeSettings(this.cluster, row.patch(on)));
       void this.status.refresh(this.cluster);
     } catch (err) {
-      // Re-render from the last known state, so the toggle springs back.
-      this.view.set(this.view() ? { ...this.view()! } : null);
+      // The binding still holds the old value, so only the switch itself can spring back.
+      control.checked = row.on;
       const toast = await this.toasts.create({
         message: describeError(err, this.language.translator()),
         duration: 3000,

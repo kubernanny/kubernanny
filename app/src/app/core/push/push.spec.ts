@@ -173,8 +173,13 @@ class FakeNative {
   }) {
     this.keys.set(o.kid, o);
   }
-  async removeKey(kid: string) {
+  /** Clusters whose live notification went with the key. */
+  ended: string[] = [];
+  async removeKey(kid: string, clusterId?: string) {
     this.keys.delete(kid);
+    if (clusterId) {
+      this.ended.push(clusterId);
+    }
   }
   live: 'off' | 'outages' | 'all' | null = null;
   async liveMode() {
@@ -223,9 +228,9 @@ class FakeClient {
 
 class FakeStore {
   readonly clusters = signal<ClusterConfig[]>([config()]);
-  async save(c: ClusterConfig) {
-    this.clusters.set(this.clusters().map((x) => (x.id === c.id ? c : x)));
-    return c;
+  async update(id: string, change: Partial<ClusterConfig>) {
+    this.clusters.set(this.clusters().map((x) => (x.id === id ? { ...x, ...change } : x)));
+    return this.clusters().find((x) => x.id === id);
   }
 }
 
@@ -305,7 +310,10 @@ describe('PushRegistration', () => {
 
   it('turns off at the agent, then drops the key', async () => {
     await registration.enable(config());
+    await registration.enable(store.clusters()[0]!);
+    expect(native.ended).toEqual([]);
     await registration.disable(store.clusters()[0]!);
+    expect(native.ended).toEqual(['c1']);
     expect(client.unregistered).toBe(1);
     expect(native.keys.size).toBe(0);
     expect(store.clusters()[0]!.push).toBeUndefined();
@@ -369,7 +377,8 @@ describe('PushRegistration', () => {
 
   it("turns the dead man's switch on with push, changes its grace and switches it off, registering again each time", async () => {
     await registration.enable(config());
-    const cluster = await registration.setDeadman(store.clusters()[0]!, 60);
+    await registration.setDeadman(store.clusters()[0]!, 60);
+    const cluster = store.clusters()[0]!;
     expect(client.registered.at(-1)).toMatchObject({ key: cluster.push!.key, deadman: 60 });
     await registration.setDeadman(cluster, false);
     expect(client.registered.at(-1)!.deadman).toBe(false);

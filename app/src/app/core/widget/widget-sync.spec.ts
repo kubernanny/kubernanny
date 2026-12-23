@@ -41,9 +41,8 @@ class FakeBridge {
 class FakeClusters {
   readonly clusters = signal<ClusterConfig[]>([]);
   readonly loaded = Promise.resolve();
-  async save(c: ClusterConfig) {
-    this.clusters.set(this.clusters().map((x) => (x.id === c.id ? c : x)));
-    return c;
+  async update(id: string, change: Partial<ClusterConfig>) {
+    this.clusters.set(this.clusters().map((c) => (c.id === id ? { ...c, ...change } : c)));
   }
 }
 

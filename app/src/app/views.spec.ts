@@ -427,8 +427,9 @@ describe('ui helpers', () => {
   });
 
   it('splits log lines into time and text and marks errors', () => {
-    expect(parseLog('2026-11-24T04:02:12.006Z ERROR token expired\nplain line\n')).toEqual([
-      { time: '04:02:12', text: 'ERROR token expired', level: 'error' },
+    const at = new Date('2026-11-24T04:02:12.006Z').toLocaleTimeString('de-DE');
+    expect(parseLog('2026-11-24T04:02:12.006Z ERROR token expired\nplain line\n', 'de')).toEqual([
+      { time: at, text: 'ERROR token expired', level: 'error' },
       { time: '', text: 'plain line', level: 'plain' },
     ]);
   });

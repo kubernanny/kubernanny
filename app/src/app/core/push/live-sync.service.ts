@@ -78,9 +78,12 @@ export class LiveSync {
     effect(() => {
       const next = liveClusters(this.clusters.clusters(), this.status.states());
       const json = JSON.stringify(next);
-      if (next.length > 0 && json !== this.sent) {
+      if (json !== this.sent) {
+        // Remembered when empty too: push turned on again sends the same state anew.
         this.sent = json;
-        void this.native.syncLive(next);
+        if (next.length > 0) {
+          void this.native.syncLive(next);
+        }
       }
     });
   }

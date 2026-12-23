@@ -52,7 +52,7 @@ import { PushMarkerPickerComponent } from './push-marker-picker.component';
                   type="checkbox"
                   [checked]="d.on"
                   [disabled]="!d.editable || busy()"
-                  (change)="setDeadman(d.on ? false : d.grace)"
+                  (change)="setDeadman(d.on ? false : d.grace, $any($event.target))"
                 />
                 <span>{{ t('push.deadmanTitle') }}</span>
               </label>
@@ -119,7 +119,7 @@ import { PushMarkerPickerComponent } from './push-marker-picker.component';
                     type="checkbox"
                     [checked]="sign.on || picking()"
                     [disabled]="busy()"
-                    (change)="toggleSign(sign.on)"
+                    (change)="toggleSign(sign.on, $any($event.target))"
                   />
                   <span>{{ t('push.markerToggle') }}</span>
                 </label>
@@ -309,7 +309,7 @@ export class PushSectionComponent {
    * shows on, only once one is chosen (cancel leaves it off). Off forgets
    * the sign on this device, so pushes show without it.
    */
-  async toggleSign(on: boolean): Promise<void> {
+  async toggleSign(on: boolean, control: HTMLInputElement): Promise<void> {
     if (!on) {
       this.picking.update((open) => !open);
       return;
@@ -321,6 +321,7 @@ export class PushSectionComponent {
       this.marker.set(null);
       await this.toast(tr.t('push.markerRemoved'));
     } catch (err) {
+      control.checked = on;
       await this.toast(describeError(err, tr), 'danger');
     }
   }
@@ -368,7 +369,6 @@ export class PushSectionComponent {
     }
   }
 
-  /** The dead man's switch: a grace in minutes, or false for off; registered again at once. */
   /** One setting per phone for all its clusters: it lives next to the push keys, not on the agent. */
   async setLive(mode: LiveMode): Promise<void> {
     const tr = this.language.translator();
@@ -382,7 +382,12 @@ export class PushSectionComponent {
     }
   }
 
-  async setDeadman(deadman: number | false): Promise<void> {
+  /**
+   * The dead man's switch: a grace in minutes, or false for off; registered
+   * again at once. `control`: its switch, which springs back when that fails
+   * (the binding still holds the old value).
+   */
+  async setDeadman(deadman: number | false, control?: HTMLInputElement): Promise<void> {
     const cluster = this.cluster();
     if (!cluster) {
       return;
@@ -396,6 +401,9 @@ export class PushSectionComponent {
         deadman === false ? tr.t('push.deadmanOff') : tr.t('push.deadmanOn', { n: deadman }),
       );
     } catch (err) {
+      if (control) {
+        control.checked = deadman === false;
+      }
       await this.toast(describeError(err, tr), 'danger');
     } finally {
       this.busy.set(false);

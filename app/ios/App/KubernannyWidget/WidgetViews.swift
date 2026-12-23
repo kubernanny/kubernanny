@@ -44,13 +44,24 @@ struct OverviewWidgetView: View {
     }
 }
 
-/// All clusters added up, for the overview's headline: the worst light, the sums, the newest check
+/// A cluster whose agent went silent outranks every count, "All good" above all: say which one (in coral, by summary's light).
+private func overviewHeadline(_ clusters: [WidgetCluster], _ total: WidgetCluster) -> String {
+    let silent = clusters.filter(\.unreachable)
+    if silent.isEmpty {
+        return total.headline
+    }
+    return silent.count == 1
+        ? "\(silent[0].name): \(String(localized: "widget.silent"))"
+        : String.localizedStringWithFormat(NSLocalizedString("widget.silentMany", comment: "2 agents not answering"), silent.count)
+}
+
+/// All clusters added up, for the overview's headline: the worst light (a silent agent counts as red), the sums, the newest check
 /// (each cluster's own age shows in its row, greyed when old).
 private func summary(_ clusters: [WidgetCluster]) -> WidgetCluster {
     WidgetCluster(
         id: "",
         name: "",
-        light: clusters.first?.light ?? "unknown",
+        light: clusters.contains(where: \.unreachable) ? "red" : clusters.first?.light ?? "unknown",
         critical: clusters.reduce(0) { $0 + $1.critical },
         warning: clusters.reduce(0) { $0 + $1.warning },
         checkedAt: clusters.compactMap(\.checkedAt).max(),
@@ -76,11 +87,9 @@ private struct OverviewSmall: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
-            // A cluster whose agent went silent outranks every count: say which one, in coral.
-            let silent = clusters.filter(\.unreachable)
-            Text(silent.isEmpty ? total.headline : silent.count == 1 ? "\(silent[0].name): \(String(localized: "widget.silent"))" : String.localizedStringWithFormat(NSLocalizedString("widget.silentMany", comment: "2 agents not answering"), silent.count))
+            Text(overviewHeadline(clusters, total))
                 .font(.system(size: 19, weight: .bold, design: .rounded))
-                .foregroundColor(silent.isEmpty ? Palette.tone(total.light) : Palette.crit)
+                .foregroundColor(Palette.tone(total.light))
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 6)
@@ -146,7 +155,7 @@ private struct OverviewLarge: View {
             HStack(alignment: .center, spacing: 12) {
                 NannyEye(light: total.light, stale: clusters.allSatisfy { $0.isDim(at: now) }, width: 50)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(total.headline)
+                    Text(overviewHeadline(clusters, total))
                         .font(.system(size: 20, weight: .bold, design: .rounded))
                         .foregroundColor(Palette.tone(total.light))
                         .lineLimit(2)
@@ -171,7 +180,10 @@ private struct OverviewLarge: View {
             }
             Rectangle().fill(Palette.line).frame(height: 1)
             if top.isEmpty {
-                NoProblems()
+                // What a silent cluster has open nobody knows.
+                if !clusters.contains(where: \.unreachable) {
+                    NoProblems()
+                }
             } else {
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(Array(top.enumerated()), id: \.offset) { _, item in
