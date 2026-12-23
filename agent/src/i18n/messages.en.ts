@@ -300,7 +300,7 @@ export const en = {
 
   'module.vulnerabilities.name': 'Known vulnerabilities',
   'module.vulnerabilities.description':
-    'Compares only the Kubernetes version and the versions of 18 recognised components with OSV.dev, not your own images or their libraries. Trivy Operator in the cluster covers every image; Kubernanny reads its reports.',
+    'Compares only the Kubernetes version and the versions of 19 recognised components with OSV.dev, not your own images or their libraries. Trivy Operator in the cluster covers every image; Kubernanny reads its reports.',
   'vulnerabilities.privacy.osv':
     'Sends component names and versions to api.osv.dev (Google). No cluster data, no workload names.',
   'vulnerabilities.privacy.other': (p) =>
@@ -321,6 +321,8 @@ export const en = {
   'vulnerabilities.fixedSome': (p) =>
     `Fixed in ${p.version}; ${p.open} ${p.open === 1 ? 'has' : 'have'} no update yet.`,
   'vulnerabilities.noFix': 'No update that fixes them is known yet.',
+  'vulnerabilities.bundled':
+    'It usually comes with your Kubernetes distribution, whose update normally brings the new version too.',
   'vulnerabilities.exposed': 'Reachable from outside through an ingress.',
   'vulnerabilities.title': (p) => `${p.name} ${p.version}: ${n1(p.n, 'known vulnerability', 'known vulnerabilities')}`,
   'vulnerabilities.stat.checked': 'Checked',
@@ -890,7 +892,7 @@ export const en = {
   'explain.security':
     'From the pod specs, with no extra permissions: privileged containers are a warning; host access, root, no memory limit and images without a fixed tag are hints. A hint can be accepted with a reason in an annotation on the workload.',
   'explain.vulnerabilities':
-    'Matches the versions of Kubernetes and 18 recognised components against OSV.dev. Critical only for a critical advisory with a fix on a component reachable through an ingress. It does not see your own images; Trivy Operator does.',
+    'Matches the versions of Kubernetes and 19 recognised components against OSV.dev. Critical only for a critical advisory with a fix on a component reachable through an ingress. It does not see your own images; Trivy Operator does.',
   'explain.imageUpdates':
     'Asks the registry for newer tags of recognised components with a plain version tag. Always a hint.',
   'explain.longhorn':

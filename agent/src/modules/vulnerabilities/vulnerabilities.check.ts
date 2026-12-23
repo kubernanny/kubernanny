@@ -15,6 +15,7 @@ interface Target {
   name: string;
   version: string;
   reachable: boolean;
+  bundled?: boolean;
   query: OsvQuery;
 }
 
@@ -70,6 +71,7 @@ export function vulnTargets(
       name: d.entry.name,
       version,
       reachable: d.links.length > 0,
+      bundled: d.entry.osv?.bundled,
       query: { ...pkg, version },
     });
   }
@@ -120,6 +122,7 @@ export class VulnerabilitiesCheck extends CoreCheck {
       name: t.name,
       version: t.version,
       reachable: t.reachable,
+      bundled: t.bundled,
       findings: findingsFor(results[i], t.query, t.version),
     }));
     const acceptance = ctx.vulnAcceptance ?? { allowed: false, accepted: new Map() };

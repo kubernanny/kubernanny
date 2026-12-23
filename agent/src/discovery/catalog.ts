@@ -41,6 +41,8 @@ export interface CatalogEntry {
  *   Forgejo, whose versions mean something else).
  * - `calver`: the project numbers its releases by date (2024.10.15), so such a
  *   tag is a release; for everyone else a date-like tag is a build, not one.
+ * - `bundled`: comes with the Kubernetes distribution, which decides when a fix
+ *   arrives. High advisories are hints, and the text says where the update comes from.
  */
 export interface OsvPackage {
   ecosystem: string;
@@ -49,6 +51,7 @@ export interface OsvPackage {
   minMajor?: number;
   image?: RegExp;
   calver?: boolean;
+  bundled?: boolean;
 }
 
 const img = (...parts: string[]) => parts.map((p) => new RegExp(`(^|/)${p}(:|@|$)`));
@@ -437,6 +440,7 @@ export const CATALOG: CatalogEntry[] = [
     icon: 'at-outline',
     images: img('coredns/coredns', 'coredns', 'rancher/hardened-coredns', 'rancher/mirrored-coredns-coredns'),
     description: t('component.coredns'),
+    osv: { ecosystem: 'Go', name: 'github.com/coredns/coredns', bundled: true },
   },
   {
     id: 'cilium',

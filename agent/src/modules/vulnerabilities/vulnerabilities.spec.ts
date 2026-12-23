@@ -88,6 +88,9 @@ describe('version normalisation', () => {
     expect(pkg('uptime-kuma', '2.0.0-slim')).toEqual({ version: '2.0.0', ecosystem: 'npm', name: 'uptime-kuma' });
     // The moving tag "1" is whatever was pulled, not release 1.0.0.
     expect(pkg('uptime-kuma', '1')).toBeNull();
+    // CoreDNS as RKE2 and EKS build it.
+    expect(pkg('coredns', 'v1.14.7-build20261208')?.version).toBe('1.14.7');
+    expect(pkg('coredns', 'v1.11.4-eksbuild.2')?.version).toBe('1.11.4');
     expect(pkg('alertmanager', 'v0.28.1')?.name).toBe('github.com/prometheus/alertmanager');
   });
 });
@@ -210,6 +213,26 @@ describe('severity of a component', () => {
     expect(issueSeverity([finding('high', '1.2.3')], false)).toBe('warning');
     expect(issueSeverity([finding('high', null), finding('medium', '1.2.3')], true)).toBe('info');
     expect(issueSeverity([finding('low', '1.2.3'), finding('unknown', '1.2.4')], true)).toBe('info');
+  });
+
+  it('is quieter about what comes with the distribution, and says where the update comes from', () => {
+    expect(issueSeverity([finding('high', '1.14.7')], false, true)).toBe('info');
+    expect(issueSeverity([finding('critical', '1.14.7')], false, true)).toBe('warning');
+    const coredns = (fixed: string | null) =>
+      de(
+        vulnerabilityIssue({
+          key: 'coredns',
+          name: 'CoreDNS',
+          version: '1.14.6',
+          reachable: false,
+          bundled: true,
+          findings: [finding('high', fixed, 'GHSA-a')],
+        })!,
+      ).cause;
+    expect(coredns('1.14.7')).toBe(
+      'GHSA-a (hoch). Behoben in 1.14.7. Kommt meist mit deiner Kubernetes-Distribution: Deren Update bringt in der Regel auch die neue Version.',
+    );
+    expect(coredns(null)).toBe('GHSA-a (hoch). Noch ist kein Update bekannt, das sie behebt.');
   });
 
   it('names the worst ids and the release that fixes them all', () => {

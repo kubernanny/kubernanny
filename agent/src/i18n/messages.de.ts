@@ -339,7 +339,7 @@ export const de = {
   // ---------- known vulnerabilities ----------
   'module.vulnerabilities.name': 'Bekannte Schwachstellen',
   'module.vulnerabilities.description':
-    'Gleicht nur die Version von Kubernetes und die Versionen von 18 erkannten Komponenten mit OSV.dev ab, nicht deine eigenen Images und ihre Bibliotheken. Jedes Image prüft Trivy Operator im Cluster; Kubernanny liest dessen Berichte.',
+    'Gleicht nur die Version von Kubernetes und die Versionen von 19 erkannten Komponenten mit OSV.dev ab, nicht deine eigenen Images und ihre Bibliotheken. Jedes Image prüft Trivy Operator im Cluster; Kubernanny liest dessen Berichte.',
   'vulnerabilities.privacy.osv':
     'Schickt Namen und Versionen der Komponenten an api.osv.dev (Google). Keine Clusterdaten, keine Namen von Workloads.',
   'vulnerabilities.privacy.other': (p: { host: string }) =>
@@ -361,6 +361,8 @@ export const de = {
   'vulnerabilities.fixedSome': (p: { version: string; open: number }) =>
     `Behoben in ${p.version}, für ${p.open} gibt es noch kein Update.`,
   'vulnerabilities.noFix': 'Noch ist kein Update bekannt, das sie behebt.',
+  'vulnerabilities.bundled':
+    'Kommt meist mit deiner Kubernetes-Distribution: Deren Update bringt in der Regel auch die neue Version.',
   'vulnerabilities.exposed': 'Über einen Ingress von außen erreichbar.',
   'vulnerabilities.title': (p: { name: string; version: string; n: number }) =>
     `${p.name} ${p.version}: ${p.n === 1 ? '1 bekannte Schwachstelle' : `${p.n} bekannte Schwachstellen`}`,
@@ -989,7 +991,7 @@ export const de = {
   'explain.security':
     'Aus den Pod-Spezifikationen, ohne zusätzliche Rechte: privilegierte Container sind eine Warnung; Host-Zugriff, root, fehlendes Speicherlimit und Image ohne festen Tag sind Hinweise. Ein Hinweis lässt sich am Workload per Annotation begründet akzeptieren.',
   'explain.vulnerabilities':
-    'Vergleicht die Version von Kubernetes und 18 erkannten Komponenten mit OSV.dev. Kritisch nur bei einer kritischen Lücke mit verfügbarem Fix an einer Komponente, die über einen Ingress erreichbar ist. Eigene Images sieht das nicht, dafür gibt es Trivy Operator.',
+    'Vergleicht die Version von Kubernetes und 19 erkannten Komponenten mit OSV.dev. Kritisch nur bei einer kritischen Lücke mit verfügbarem Fix an einer Komponente, die über einen Ingress erreichbar ist. Eigene Images sieht das nicht, dafür gibt es Trivy Operator.',
   'explain.imageUpdates':
     'Fragt die Registry nach neueren Tags erkannter Komponenten mit einfachem Versions-Tag. Immer nur ein Hinweis.',
   'explain.longhorn':

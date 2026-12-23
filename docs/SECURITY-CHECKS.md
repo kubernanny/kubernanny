@@ -2,7 +2,7 @@
 
 > **What the built-in lookup can and cannot see**
 >
-> The built-in `vulnerabilities` module compares **version numbers only**: the Kubernetes version and the image tags of 18 recognised components (the [table below](#mapped-components)) against OSV.dev.
+> The built-in `vulnerabilities` module compares **version numbers only**: the Kubernetes version and the image tags of 19 recognised components (the [table below](#mapped-components)) against OSV.dev.
 >
 > - It does **not** look at your own images (`ghcr.io/you/app`), at any image of a component outside that table, at the libraries inside an image, or at its base layer (Alpine, Debian, distroless). A clean result there says nothing about them.
 > - It cannot tell a patched rebuild from the original when both carry the same tag.
@@ -117,6 +117,7 @@ Only packages where real queries (November and December 2026) showed that OSV ha
 | Sealed Secrets | Go `github.com/bitnami-labs/sealed-secrets` |
 | Alertmanager | Go `github.com/prometheus/alertmanager` |
 | Renovate | npm `renovate` |
+| CoreDNS | Go `github.com/coredns/coredns` (`bundled`, see [Severity](#severity)) |
 
 Left out on purpose, after checking:
 
@@ -125,7 +126,6 @@ Left out on purpose, after checking:
 - **Harbor**: fixes as pseudo-versions and `+incompatible` tags; the same false positives as Grafana.
 - **Longhorn, Nextcloud, authentik, Immich, Paperless-ngx, kured, MetalLB**: OSV returned no advisories under the package names we tried, old versions included, so we could not confirm that it covers them. A clean result would only suggest safety.
 - **Rancher, Portainer, ingress-nginx, Vault, Keycloak**: many advisories without any fixed version for current releases; we could not tell real unfixed issues from incomplete ranges, and did not want to guess.
-- **CoreDNS**: OSV covers it well, but nearly every cluster gets it from its distribution (k3s, RKE2, kubeadm), which decides the version and patches it on its own. Most people could only wait for the next Kubernetes update.
 - **Tailscale**: OSV returned nothing for releases of the last years, only advisories for much older ones.
 
 Adding one: set `osv` on the catalog entry, check a few versions with real queries first (an old version with known advisories must return them, a current one should not return advisories from years ago), and add it to the table above.
@@ -144,9 +144,11 @@ One issue per affected component, `vulnerabilities/<component id>` (`vulnerabili
 
 A warning nobody can act on teaches people to ignore the light, so advisories without a fix stay hints. The cluster itself is never "reachable through an ingress" in this sense: a Kubernetes advisory is at most a warning.
 
+**CoreDNS is a step quieter** (`bundled` in the catalog): a high advisory is a hint, only a critical one a warning, and the text says that the update normally comes with the Kubernetes distribution. In December 2026 k3s and RKE2 shipped fixed versions on every maintained line, but a fully updated kubeadm 1.37 still installed CoreDNS 1.14.6 with two high advisories. Most of its advisories also concern DNS over HTTPS, QUIC or gRPC, which a cluster's DNS normally does not serve; the version number does not tell. Providers that patch without raising the version (EKS builds, for example) can be reported although they are fixed: mark such an advisory as [not applicable](#does-not-apply-here-accepting-one-advisory).
+
 Title and cause: `Argo CD 2.11.3: 3 bekannte Schwachstellen`, then the worst ids with their level and score, and the first release that fixes all fixable ones ("Behoben in 2.11.7"), or that no update is known yet. The app links every id to `https://osv.dev/vulnerability/<id>`, opened in the system browser; it builds that URL itself from ids that look like advisory ids, so neither the agent nor the database can make it open another site. The issue is shown on the module and on the component's own sheet. It never offers an action.
 
-Stats: what it compares ("Kubernetes and 18 recognised components, not your own images"), whether every image is covered (the Trivy hint above), versions checked, components left to Trivy Operator, advisories per level, components without a lookup, the database host.
+Stats: what it compares ("Kubernetes and 19 recognised components, not your own images"), whether every image is covered (the Trivy hint above), versions checked, components left to Trivy Operator, advisories per level, components without a lookup, the database host.
 
 ### "Does not apply here": accepting one advisory
 
