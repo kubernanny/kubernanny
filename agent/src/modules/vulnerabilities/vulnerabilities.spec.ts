@@ -70,6 +70,26 @@ describe('version normalisation', () => {
     // Forgejo is the same catalog entry, but its versions are not Gitea's.
     expect(osvPackageFor(gitea, '11.0.0', 'codeberg.org/forgejo/forgejo:11.0.0')).toBeNull();
   });
+
+  it('reads the image tags of the projects with their own versioning', () => {
+    const pkg = (id: string, tag: string) => {
+      const osv = CATALOG.find((e) => e.id === id)!.osv!;
+      const version = releaseVersion(tag, { calver: osv.calver });
+      const found = version ? osvPackageFor(osv, version) : null;
+      return found ? { version, ...found } : null;
+    };
+    // Home Assistant numbers its releases by date.
+    expect(pkg('home-assistant', '2026.12.3')).toEqual({
+      version: '2026.12.3',
+      ecosystem: 'PyPI',
+      name: 'homeassistant',
+    });
+    expect(pkg('home-assistant', 'stable')).toBeNull();
+    expect(pkg('uptime-kuma', '2.0.0-slim')).toEqual({ version: '2.0.0', ecosystem: 'npm', name: 'uptime-kuma' });
+    // The moving tag "1" is whatever was pulled, not release 1.0.0.
+    expect(pkg('uptime-kuma', '1')).toBeNull();
+    expect(pkg('alertmanager', 'v0.28.1')?.name).toBe('github.com/prometheus/alertmanager');
+  });
 });
 
 describe('CVSS', () => {
