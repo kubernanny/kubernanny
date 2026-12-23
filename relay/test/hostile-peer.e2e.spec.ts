@@ -98,12 +98,19 @@ describe('hostile peers', () => {
     await start();
     const { id, ws } = await agent();
     const socket = side(id)!;
+    // Why the relay lost the peer, should it: a bare "undefined" told nothing.
+    const ended: string[] = [];
+    socket.on('error', (err: Error) => ended.push(`relay: ${err.message}`));
+    socket.on('close', (code: number, reason: Buffer) => ended.push(`relay: ${code} ${reason.toString()}`));
+    ws.on('error', (err) => ended.push(`peer: ${err.message}`));
+    ws.on('close', (code, reason) => ended.push(`peer: ${code} ${reason.toString()}`));
     let most = 0;
     const timer = setInterval(() => (most = Math.max(most, socket.bufferedAmount)), 1);
     // More than the kernel's buffers take (a pong is 6 bytes on the wire).
     await flood(ws, 'ping', 2_000_000);
     clearInterval(timer);
     expect(most).toBeLessThan(1024);
+    expect(ended).toEqual([]);
     expect(side(id)).toBeDefined();
   }, 60_000);
 
