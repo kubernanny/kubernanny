@@ -117,6 +117,11 @@ public class KubernannyPushPlugin extends Plugin {
         if (kid != null) {
             PushKeyStore.remove(getContext(), kid);
         }
+        // Push is off for the cluster: no later push would end its live notification.
+        String clusterId = call.getString("clusterId");
+        if (clusterId != null) {
+            LiveNotification.end(getContext(), clusterId);
+        }
         call.resolve();
     }
 

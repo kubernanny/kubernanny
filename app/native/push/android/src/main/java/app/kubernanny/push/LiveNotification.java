@@ -68,6 +68,12 @@ final class LiveNotification {
         }
     }
 
+    /** Push was turned off for the cluster, or the cluster removed. */
+    static void end(Context context, String clusterId) {
+        prefs(context).edit().remove("applied:" + clusterId).apply();
+        context.getSystemService(NotificationManager.class).cancel(TAG_PREFIX + clusterId, ID);
+    }
+
     /** After a push that opened: show, update or remove the cluster's live notification. */
     static void apply(Context context, String clusterId, JSONObject status, String title, boolean alert, long sealedAt) {
         if (status == null) {

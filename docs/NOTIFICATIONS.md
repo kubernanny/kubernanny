@@ -155,7 +155,7 @@ How the widget and the status push work inside: [ARCHITECTURE.md, Widgets](ARCHI
 
 ### Live notification
 
-While a problem is open, one notification can stay on the phone: which cluster, how many outages and warnings, the worst problem, and a clock running since the oldest began. It goes once everything is resolved. Off by default; in the app: cluster settings → Push to this device → **Live notification**: *Off*, *For outages* or *For all problems*. One setting per phone, for all its clusters.
+While a problem is open, one notification can stay on the phone: which cluster, how many outages and warnings, the worst problem, and a clock running since the oldest began. It goes once everything is resolved, or when push is turned off or the cluster removed on the phone. Off by default; in the app: cluster settings → Push to this device → **Live notification**: *Off*, *For outages* or *For all problems*. One setting per phone, for all its clusters.
 
 - **Android**: an ongoing notification per cluster. On Android 16 it asks to be promoted to a **Live Update**: a chip in the status bar (`🔴 2`) and a place at the top of the lock screen. OEM skins build on that: OnePlus OxygenOS shows it in its *Live Alerts*, Samsung in the *Now Bar*. Older Android shows an ordinary ongoing notification.
 - **iPhone** (iOS 16.2 and later): a **Live Activity** on the Lock Screen and in the Dynamic Island. iOS lets an app start one only while it is open, so it appears the next time you open Kubernanny during an incident, and from then on follows the pushes.

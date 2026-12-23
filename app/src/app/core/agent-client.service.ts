@@ -1,5 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { inject, Injectable, signal, untracked } from '@angular/core';
 import {
   fingerprint,
   fromBase64Url,
@@ -532,6 +532,10 @@ export class AgentClient {
    */
   private once<T>(target: Target, method: Method, path: string, body?: unknown): Promise<T> {
     const relay = usableRelay(target);
+    if (!relay) {
+      // Switched off, or a new address being tried: which path worked before no longer holds.
+      untracked(() => this.forget(target.agentKey));
+    }
     // Not async on this path: the exchange's own promise, with no extra hop, is what callers and tests wait on.
     return relay
       ? this.directOrRelay<T>(target, relay, method, path, body)

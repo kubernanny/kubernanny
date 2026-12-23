@@ -21,12 +21,13 @@ import ActivityKit
 ///
 /// The push plugin lives in its own Swift package and cannot see this type,
 /// so it talks to it through NotificationCenter (`liveModeChanged`,
-/// `liveSync`); observePlugin wires that up at launch.
+/// `liveSync`, `liveEnded`); observePlugin wires that up at launch.
 @available(iOS 16.2, *)
 enum LiveIncidents {
     static let modeKey = "kubernanny.live.mode"
     static let modeChanged = Notification.Name("KubernannyLiveModeChanged")
     static let syncRequested = Notification.Name("KubernannyLiveSync")
+    static let ended = Notification.Name("KubernannyLiveEnded")
 
     static var mode: String {
         let m = UserDefaults.standard.string(forKey: modeKey) ?? "off"
@@ -42,6 +43,16 @@ enum LiveIncidents {
             guard mode == "off" else { return }
             Task {
                 for activity in Activity<LiveIncidentAttributes>.activities {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                }
+            }
+        }
+        // Push was turned off for the cluster, or the cluster removed.
+        NotificationCenter.default.addObserver(forName: ended, object: nil, queue: .main) { note in
+            guard let id = note.userInfo?["clusterId"] as? String else { return }
+            UserDefaults.standard.removeObject(forKey: "kubernanny.live.applied.\(id)")
+            Task {
+                for activity in Activity<LiveIncidentAttributes>.activities where activity.attributes.clusterId == id {
                     await activity.end(nil, dismissalPolicy: .immediate)
                 }
             }

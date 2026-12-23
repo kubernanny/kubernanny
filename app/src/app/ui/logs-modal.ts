@@ -39,20 +39,32 @@ interface LogLine {
   level: 'error' | 'warn' | 'plain';
 }
 
+/** The time of a line on this device's clock, as the incident and the agent's findings show it. */
+function localTime(time: string, lang: string): string {
+  const at = new Date(time);
+  return Number.isFinite(at.getTime())
+    ? at.toLocaleTimeString(lang === 'de' ? 'de-DE' : 'en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : '';
+}
+
 /** Splits "2026-…Z message" into time and text, and marks error and warning lines. */
-export function parseLog(text: string): LogLine[] {
+export function parseLog(text: string, lang: string): LogLine[] {
   return text
     .split('\n')
     .filter((l) => l.length > 0)
     .map((line) => {
-      const m = /^(\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2}))\S*\s(.*)$/.exec(line);
-      const body = m ? m[3] : line;
+      const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\S*)\s(.*)$/.exec(line);
+      const body = m ? m[2] : line;
       const level = /\b(error|fatal|panic|exception|failed)\b/i.test(body)
         ? 'error'
         : /\b(warn|warning)\b/i.test(body)
           ? 'warn'
           : 'plain';
-      return { time: m ? m[2] : '', text: body, level };
+      return { time: m ? localTime(m[1], lang) : '', text: body, level };
     });
 }
 
@@ -94,15 +106,8 @@ export function viewLine(
   lang: string,
   multiplePods: boolean,
 ): LogLine & { pod: string | null } {
-  const at = new Date(line.time);
   return {
-    time: Number.isFinite(at.getTime())
-      ? at.toLocaleTimeString(lang === 'de' ? 'de-DE' : 'en-GB', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-      : '',
+    time: localTime(line.time, lang),
     text: messageOf(line.text),
     level: line.level === 'error' ? 'error' : line.level === 'warn' ? 'warn' : 'plain',
     pod: multiplePods ? line.pod : null,
@@ -316,6 +321,8 @@ export class LogsModal implements OnInit {
   readonly more = signal(false);
   readonly loading = signal(false);
   private readonly lastPage = signal<LogPage | null>(null);
+  /** Counts the requests: only the last one asked may answer, or a slow one would show under a newer filter. */
+  private asked = 0;
   readonly pageLines = computed(() => {
     const lines = this.page();
     const multiple = new Set(lines.map((l) => l.pod)).size > 1;
@@ -342,7 +349,7 @@ export class LogsModal implements OnInit {
     }
     try {
       const logs = await this.client.logs(this.cluster, this.issueId, this.index);
-      this.lines.set(parseLog(logs.text));
+      this.lines.set(parseLog(logs.text, this.language.lang()));
       this.logs.set(logs);
     } catch (err) {
       this.error.set(describeError(err, this.language.translator()));
@@ -379,6 +386,7 @@ export class LogsModal implements OnInit {
         ? { before: this.page()[this.page().length - 1]!.time }
         : {}),
     };
+    const n = ++this.asked;
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -386,17 +394,25 @@ export class LogsModal implements OnInit {
         this.mode === 'search' && this.target
           ? await this.client.logSearch(this.cluster, this.target, query)
           : await this.client.logContext(this.cluster, this.issueId, query);
+      if (n !== this.asked) {
+        return;
+      }
       this.page.set(append ? [...this.page(), ...page.lines] : page.lines);
       this.more.set(page.more);
       this.lastPage.set(page);
     } catch (err) {
+      if (n !== this.asked) {
+        return;
+      }
       this.error.set(describeError(err, this.language.translator()));
       if (!append) {
         this.page.set([]);
       }
       this.more.set(false);
     } finally {
-      this.loading.set(false);
+      if (n === this.asked) {
+        this.loading.set(false);
+      }
     }
   }
 

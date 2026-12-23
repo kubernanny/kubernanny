@@ -91,6 +91,7 @@ import { riskCards, upgradeView } from './resilience-view';
   styles: `
     :host {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 1rem;
       margin-top: 1rem;
     }
@@ -104,6 +105,7 @@ import { riskCards, upgradeView } from './resilience-view';
     }
     header {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 0.75rem;
@@ -121,6 +123,10 @@ import { riskCards, upgradeView } from './resilience-view';
       list-style: none;
       margin: 0.8rem 0 0;
       padding: 0;
+    }
+    .checks li > div {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     .checks li {
       display: flex;

@@ -29,7 +29,7 @@ function storeWith(status: () => Promise<unknown>) {
           loaded: Promise.resolve(),
           clusters: () => [cluster],
           find: () => cluster,
-          save: async (c: ClusterConfig) => c,
+          update: async () => cluster,
         },
       },
     ],

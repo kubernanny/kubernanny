@@ -181,6 +181,7 @@ import { WidgetSectionComponent } from './widget-section.component';
     }
     form {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 1rem;
     }
     .scan {
@@ -302,12 +303,17 @@ export class ClusterFormPage implements OnInit {
         saved = await this.store.save({ ...connection, name: this.name().trim() || cluster });
       } else {
         const existing = this.store.find(this.id()!)!;
-        const snapshot = await this.client.status({ ...existing, url });
-        saved = await this.store.save({
-          ...existing,
+        // A changed address has to answer itself: through the relay any address would seem right.
+        const snapshot = await this.client.status(
+          url === existing.url ? existing : { ...existing, url, relayUrl: undefined },
+        );
+        saved = await this.store.update(existing.id, {
           url,
           name: this.name().trim() || snapshot.cluster,
         });
+        if (!saved) {
+          return;
+        }
       }
       void this.status.refresh(saved);
       await this.router.navigate(['/c', saved.id], { replaceUrl: true });
@@ -326,7 +332,7 @@ export class ClusterFormPage implements OnInit {
     const cluster = this.saved();
     const change = cluster ? adoptedRelay(cluster, info) : null;
     if (cluster && change) {
-      await this.store.save({ ...cluster, ...change });
+      await this.store.update(cluster.id, change);
     }
   }
 

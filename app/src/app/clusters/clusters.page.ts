@@ -479,11 +479,11 @@ export class ClustersPage implements OnInit {
   }
 
   ionViewWillEnter(): void {
-    this.status.start();
+    this.status.start(this);
   }
 
   ionViewDidLeave(): void {
-    this.status.stop();
+    this.status.stop(this);
   }
 
   scan(): void {

@@ -108,7 +108,7 @@ export class WidgetSync {
 
   /** The per-cluster switch. Off deletes that cluster from the widget storage before it resolves. */
   async setShown(cluster: ClusterConfig, shown: boolean): Promise<void> {
-    await this.clusters.save({ ...cluster, widgetOff: !shown });
+    await this.clusters.update(cluster.id, { widgetOff: !shown });
     await this.sync();
   }
 

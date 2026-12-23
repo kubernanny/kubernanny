@@ -528,7 +528,8 @@ export function workloadGroups(
       margin-bottom: 0.75rem;
     }
     .search {
-      flex: 1 1 16rem;
+      flex: 1 1 min(16rem, 100%);
+      min-width: 0;
       display: flex;
       align-items: center;
       gap: 0.5rem;
@@ -547,10 +548,12 @@ export function workloadGroups(
       padding: 0.65rem 0;
       outline: none;
     }
+    /* With large text the choices go over two lines instead of past the screen. */
     .filters {
       display: inline-flex;
+      flex-wrap: wrap;
       background: var(--surface);
-      border-radius: 999px;
+      border-radius: 1.4rem;
       padding: 3px;
     }
     .filters button {

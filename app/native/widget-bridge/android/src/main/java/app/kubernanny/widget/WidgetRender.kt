@@ -71,15 +71,7 @@ object WidgetRender {
         val allStale = list.all { it.isStale(now) }
         v.setImageViewResource(R.id.kn_eye, eye(total.light, allStale))
         v.setTextViewText(R.id.kn_count, count(context, list.size))
-        // A cluster whose agent went silent outranks every count: say which one, in coral.
-        val silent = list.filter { it.unreachable }
-        if (silent.isEmpty()) {
-            v.setTextViewText(R.id.kn_headline, headline(context, total))
-            v.setTextColor(R.id.kn_headline, context.getColor(tone(total.light)))
-        } else {
-            v.setTextViewText(R.id.kn_headline, if (silent.size == 1) silent[0].name + ": " + context.getString(R.string.kn_widget_silent) else context.getString(R.string.kn_widget_silent_many, silent.size))
-            v.setTextColor(R.id.kn_headline, context.getColor(R.color.kn_crit))
-        }
+        overviewHeadline(context, v, list, total)
         for (i in 0 until 8) {
             val dotId = context.resources.getIdentifier("kn_sdot_$i", "id", context.packageName)
             val cluster = list.getOrNull(i)
@@ -117,8 +109,7 @@ object WidgetRender {
         if (header && list.isNotEmpty()) {
             val total = summary(list)
             v.setImageViewResource(R.id.kn_eye, eye(total.light, list.all { it.isStale(now) }))
-            v.setTextViewText(R.id.kn_headline, headline(context, total))
-            v.setTextColor(R.id.kn_headline, context.getColor(tone(total.light)))
+            overviewHeadline(context, v, list, total)
             v.setTextViewText(R.id.kn_count, count(context, list.size))
         }
         for (i in 0 until 5) {
@@ -163,6 +154,10 @@ object WidgetRender {
         if (problems && list.isNotEmpty()) {
             val top = list.flatMap { c -> c.problems.map { c to it } }.sortedBy { if (it.second.critical) 0 else 1 }.take(3)
             problems(context, v, top.map { it.second }, top.map { it.first }, now, withCluster = true, max = 4)
+            if (list.any { it.unreachable }) {
+                // What a silent cluster has open nobody knows.
+                v.setViewVisibility(R.id.kn_no_problems, View.GONE)
+            }
         } else {
             for (i in 0 until 4) {
                 v.setViewVisibility(id(context, "kn_prob_$i"), View.GONE)
@@ -317,16 +312,28 @@ object WidgetRender {
         return (fits.lastOrNull() ?: layouts.first()).second()
     }
 
-    /** All clusters added up: the worst light, the sums, the newest check (each row shows its own). */
+    /** All clusters added up: the worst light (a silent agent counts as red), the sums, the newest check (each row shows its own). */
     private fun summary(list: List<WidgetCluster>) = WidgetCluster(
         id = "",
         name = "",
-        light = list.firstOrNull()?.light ?: "unknown",
+        light = if (list.any { it.unreachable }) "red" else list.firstOrNull()?.light ?: "unknown",
         critical = list.sumOf { it.critical },
         warning = list.sumOf { it.warning },
         checkedAt = list.mapNotNull { it.checkedAt }.maxOrNull(),
         demo = false,
     )
+
+    /** A cluster whose agent went silent outranks every count, "All good" above all: say which one, in coral. */
+    private fun overviewHeadline(context: Context, v: RemoteViews, list: List<WidgetCluster>, total: WidgetCluster) {
+        val silent = list.filter { it.unreachable }
+        val text = when (silent.size) {
+            0 -> headline(context, total)
+            1 -> silent[0].name + ": " + context.getString(R.string.kn_widget_silent)
+            else -> context.getString(R.string.kn_widget_silent_many, silent.size)
+        }
+        v.setTextViewText(R.id.kn_headline, text)
+        v.setTextColor(R.id.kn_headline, context.getColor(if (silent.isEmpty()) tone(total.light) else R.color.kn_crit))
+    }
 
     /** The same sentence as the app's headline, from the counts alone. */
     fun headline(context: Context, c: WidgetCluster): String {

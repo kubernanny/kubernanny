@@ -71,11 +71,10 @@ export class PushRegistration {
     if (cluster.push && cluster.push.kid !== kid) {
       await this.native.removeKey(cluster.push.kid);
     }
-    const saved = await this.store.save({
-      ...cluster,
+    await this.store.update(cluster.id, {
       push: { kid, key, token, ...(widget ? { widget: true as const } : {}), deadman },
     });
-    void this.client.testPush(saved).catch(() => undefined);
+    void this.client.testPush(cluster).catch(() => undefined);
     return 'enabled';
   }
 
@@ -84,11 +83,11 @@ export class PushRegistration {
    * off. Registers again with the same key and token, so the agent deposits
    * (or clears) at once.
    */
-  async setDeadman(cluster: ClusterConfig, deadman: number | false): Promise<ClusterConfig> {
+  async setDeadman(cluster: ClusterConfig, deadman: number | false): Promise<void> {
     const push = cluster.push;
     const status = await this.native.status();
     if (!push || !status.platform) {
-      return cluster;
+      return;
     }
     await this.client.registerPush(cluster, {
       token: push.token,
@@ -97,7 +96,7 @@ export class PushRegistration {
       widget: push.widget === true,
       deadman,
     });
-    return this.store.save({ ...cluster, push: { ...push, deadman } });
+    await this.store.update(cluster.id, { push: { ...push, deadman } });
   }
 
   /** Off at the agent first (so it stops sending), then the key goes. */
@@ -112,7 +111,7 @@ export class PushRegistration {
       return;
     }
     await this.client.unregisterPush(cluster).catch(() => undefined);
-    await this.native.removeKey(cluster.push.kid);
+    await this.native.removeKey(cluster.push.kid, cluster.id);
   }
 
   /**
@@ -163,8 +162,7 @@ export class PushRegistration {
             deadman,
           });
           const { widget: _before, ...push } = cluster.push!;
-          await this.store.save({
-            ...cluster,
+          await this.store.update(cluster.id, {
             push: { ...push, token, ...(widget ? { widget: true as const } : {}), deadman },
           });
         } catch {
@@ -205,10 +203,8 @@ export class PushRegistration {
 
   private async drop(cluster: ClusterConfig): Promise<void> {
     if (cluster.push) {
-      await this.native.removeKey(cluster.push.kid);
-      const rest: ClusterConfig = { ...cluster };
-      delete rest.push;
-      await this.store.save(rest);
+      await this.native.removeKey(cluster.push.kid, cluster.id);
+      await this.store.update(cluster.id, { push: undefined });
     }
   }
 }

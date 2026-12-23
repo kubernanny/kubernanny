@@ -1,7 +1,14 @@
 import { Component, inject, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { App as CapApp } from '@capacitor/app';
-import { IonApp, IonRouterOutlet, Platform } from '@ionic/angular/standalone';
+import {
+  ActionSheetController,
+  AlertController,
+  IonApp,
+  IonRouterOutlet,
+  ModalController,
+  Platform,
+} from '@ionic/angular/standalone';
 
 import { ClusterStore } from './core/cluster-store.service';
 import { registerIcons } from './core/icons';
@@ -28,6 +35,12 @@ export class App {
   private readonly store = inject(ClusterStore);
   private readonly scanPairing = inject(ScanPairing);
   private readonly widgetRefresh = inject(WidgetRefresh);
+  /** Alerts and action sheets lie over sheets, so they go first. */
+  private readonly overlays = [
+    inject(AlertController),
+    inject(ActionSheetController),
+    inject(ModalController),
+  ];
   private readonly outlet = viewChild(IonRouterOutlet);
 
   constructor() {
@@ -47,7 +60,7 @@ export class App {
     void CapApp.addListener('appUrlOpen', ({ url }) => {
       const params = pairingRoute(url);
       if (params) {
-        void this.router.navigate(['/pair'], { queryParams: params });
+        void this.openFromOutside(['/pair'], { queryParams: params });
       }
       // The refresh button on an Android widget: ask the agents, update the widget, back to the home screen.
       if (isRefreshLink(url)) {
@@ -98,13 +111,29 @@ export class App {
     }).catch(() => undefined);
   }
 
+  /**
+   * A link, a widget or a push leads somewhere else: what is open belongs to
+   * the page being left and would lie over the new one, with the old cluster's
+   * buttons.
+   */
+  private async openFromOutside(...to: Parameters<Router['navigate']>): Promise<void> {
+    for (const overlays of this.overlays) {
+      for (let top = await overlays.getTop(); top; top = await overlays.getTop()) {
+        if (!(await top.dismiss())) {
+          break;
+        }
+      }
+    }
+    await this.router.navigate(...to);
+  }
+
   /** Only once the list is loaded, and only to a cluster in it: the id comes from outside the app. */
   private openCluster(resolve: () => string | null): void {
     void this.store.loaded
       .then(() => {
         const id = resolve();
         if (id) {
-          void this.router.navigate(['/c', id]);
+          void this.openFromOutside(['/c', id]);
         }
       })
       .catch(() => undefined);
