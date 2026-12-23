@@ -2,6 +2,10 @@
 
 Kubernanny needs no configuration to run: install it, read the log, scan the code. Everything below is optional.
 
+## Requirements
+
+Kubernetes 1.23 or newer (the chart's `kubeVersion`; CI installs it into 1.23 and a current version). From 1.30 on, the chart also installs the admission policies that hold the agent to what its actions change ([PERMISSIONS.md](PERMISSIONS.md)); below that it leaves them out and says so after the install. `deploy/install.yaml` always contains them: on 1.23 to 1.29 `kubectl apply` reports `no matches for kind "ValidatingAdmissionPolicy"` for those objects and creates the rest.
+
 ## Helm values
 
 Chart: `oci://ghcr.io/kubernanny/charts/kubernanny` (source: `deploy/helm/kubernanny`). Set only what differs from the defaults; how to keep that in Git, with Argo CD or Flux: [GITOPS.md](GITOPS.md). The chart checks the names and types of what you set (`values.schema.json`), so a misspelled value fails the install instead of being ignored.

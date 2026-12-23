@@ -27,6 +27,7 @@ jobs:
       relay: ${{ steps.paths.outputs.relay }}
       chart: ${{ steps.paths.outputs.chart }}
       e2e: ${{ steps.paths.outputs.e2e }}
+      kubernetes: ${{ steps.paths.outputs.kubernetes }}
       image: ${{ steps.paths.outputs.image }}
       relay_image: ${{ steps.paths.outputs.relay_image }}
       lint: ${{ steps.paths.outputs.lint }}
@@ -60,6 +61,7 @@ jobs:
             hit '^(protocol|relay|agent|deploy/relay)/' relay
             hit '^deploy/' chart
             hit '^(protocol|agent|app|e2e)/' e2e
+            hit '^(protocol|agent|deploy/helm|scripts/kubernetes-versions)/|^Dockerfile$' kubernetes
             hit '^(protocol|agent|app)/|^Dockerfile$|^\.dockerignore$' image
             hit '^(protocol|relay)/' relay_image
             hit '^(protocol|agent|app|relay|website|e2e)/|^(package(-lock)?\.json|eslint\.config\.mjs|\.prettierrc)$' lint
@@ -272,8 +274,45 @@ jobs:
           name: playwright-report
           path: e2e/playwright-report
 
+  # The chart and the agent image in a real cluster (k3s), on the lowest version the chart allows (kubeVersion in
+  # Chart.yaml) and on a current one. Raise the newest when k3s has the next minor; checksums: sha256sum-amd64.txt
+  # of the k3s release. Raising the lowest means raising kubeVersion and docs/CONFIGURATION.md with it.
+  kubernetes:
+    needs: changes
+    if: needs.changes.outputs.kubernetes == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - k3s: v1.23.17+k3s1
+            sha256: 72755fbf4ef00075c4a06825e88ad7d5463c84aaff56191cc8e5c518b55f01f8
+          - k3s: v1.37.4+k3s1
+            sha256: ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107
+    name: kubernetes (${{ matrix.k3s }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: docker.io/library/kubernanny:ci
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+          cache-from: type=gha
+      - name: Install and check
+        env:
+          K3S: ${{ matrix.k3s }}
+          SHA256: ${{ matrix.sha256 }}
+          IMAGE: docker.io/library/kubernanny:ci
+        run: |
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/k3s" "https://github.com/k3s-io/k3s/releases/download/${K3S/+/%2B}/k3s"
+          echo "$SHA256  $RUNNER_TEMP/k3s" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/k3s"
+          sudo env "PATH=$PATH" "IMAGE=$IMAGE" scripts/kubernetes-versions/run.sh "$RUNNER_TEMP/k3s" "$RUNNER_TEMP/image.tar"
+
   image:
-    needs: [changes, release-check, protocol, agent, app, chart, e2e]
+    needs: [changes, release-check, protocol, agent, app, chart, e2e, kubernetes]
     # Skipped test jobs (nothing of theirs changed) do not block it; a failed or cancelled one does.
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled() && !failure() && needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
