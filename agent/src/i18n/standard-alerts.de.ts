@@ -91,9 +91,15 @@ export const standardAlertsDe = {
   'std.quotaExceeded.cause':
     'Der Namespace braucht mehr, als seine ResourceQuota erlaubt: neue Pods und Objekte werden abgelehnt. Quota anheben oder Verbrauch senken.',
   'std.clientCertificate.title': (p: { node: string; days: number }) =>
-    `Client-Zertifikat an ${p.node} läuft in ${p.days} Tagen ab`,
+    `Client-Zertifikat an ${p.node} läuft in höchstens ${p.days === 1 ? '24 Stunden' : `${p.days} Tagen`} ab`,
   'std.clientCertificate.cause':
-    'Ein Client meldet sich mit einem Zertifikat an, das bald abläuft; danach wird er abgewiesen. Welcher, sagt die Metrik nicht: meist ein Kubelet, ein Controller oder eine kubeconfig. RKE2 und k3s erneuern ihre Zertifikate beim Neustart, wenn sie in 90 Tagen ablaufen.',
+    'Ein Client meldet sich mit einem Zertifikat an, das bald abläuft; danach wird er abgewiesen. Meist ist es ein Kubelet, ein Controller oder eine kubeconfig. Auf einem Control-Plane-Node zeigt kubeadm certs check-expiration (kubeadm), k3s certificate check (k3s) oder rke2 certificate check (RKE2) die Zertifikate des Clusters. RKE2 und k3s erneuern ihre beim Neustart, wenn sie in 90 Tagen ablaufen.',
+  'std.clientCertificate.expiredTitle': (p: { node: string }) =>
+    `Ein Client zeigt ${p.node} ein abgelaufenes Zertifikat`,
+  'std.clientCertificate.expiredCause':
+    'Ein Client meldet sich weiter mit einem abgelaufenen Zertifikat an, der API-Server weist ihn ab. Meist ist es eine alte kubeconfig, ein Kubelet oder ein Controller. Auf einem Control-Plane-Node zeigt kubeadm certs check-expiration (kubeadm), k3s certificate check (k3s) oder rke2 certificate check (RKE2) die Zertifikate des Clusters; sind alle gültig, such nach einer alten kubeconfig in Skripten und CI.',
+  'std.clientCertificate.explain':
+    'Der API-Server zählt, wie lange die Client-Zertifikate, die ihm gezeigt werden, noch gelten, und Prometheus sammelt das. Kubernanny schaut auf das 1 % mit der kürzesten Restzeit: 5 Minuten lang unter 7 Tagen ist eine Warnung, unter 1 Tag kritisch. Der API-Server zählt nur in Stufen (1, 2, 4, 7 Tage) und nennt den Client nicht, deshalb steht im Titel das Ende der Stufe. Ein selten benutztes Zertifikat kann unter dem 1 % bleiben und unbemerkt ablaufen.',
   'std.kubeletCertificate.clientTitle': (p: { node: string; days: number }) =>
     `Kubelet auf ${p.node}: Client-Zertifikat läuft in ${p.days} Tagen ab`,
   'std.kubeletCertificate.serverTitle': (p: { node: string; days: number }) =>

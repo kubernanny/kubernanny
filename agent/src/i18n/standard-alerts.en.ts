@@ -82,9 +82,15 @@ export const standardAlertsEn: Catalog = {
   'std.quotaExceeded.title': (p) => `Quota ${p.quota}: ${p.resource} at ${p.pct} %`,
   'std.quotaExceeded.cause':
     'The namespace uses more than its ResourceQuota allows: new pods and objects are refused. Raise the quota or use less.',
-  'std.clientCertificate.title': (p) => `Client certificate presented to ${p.node} expires in ${p.days} days`,
+  'std.clientCertificate.title': (p) =>
+    `Client certificate presented to ${p.node} expires within ${p.days === 1 ? '24 hours' : `${p.days} days`}`,
   'std.clientCertificate.cause':
-    'A client signs in with a certificate that expires soon; after that it is refused. The metric does not say which: usually a kubelet, a controller or a kubeconfig. RKE2 and k3s renew their certificates on restart when they expire within 90 days.',
+    'A client signs in with a certificate that expires soon; after that it is refused. Usually it is a kubelet, a controller or a kubeconfig. On a control plane node, kubeadm certs check-expiration (kubeadm), k3s certificate check (k3s) or rke2 certificate check (RKE2) lists the certificates of the cluster. RKE2 and k3s renew theirs on restart when they expire within 90 days.',
+  'std.clientCertificate.expiredTitle': (p) => `A client presents an expired certificate to ${p.node}`,
+  'std.clientCertificate.expiredCause':
+    'A client keeps signing in with a certificate that has expired, and the API server refuses it. Usually it is an old kubeconfig, a kubelet or a controller. On a control plane node, kubeadm certs check-expiration (kubeadm), k3s certificate check (k3s) or rke2 certificate check (RKE2) lists the certificates of the cluster; if they are all valid, look for an old kubeconfig in scripts and CI.',
+  'std.clientCertificate.explain':
+    'The API server counts how long the client certificates presented to it are still valid, and Prometheus collects that. Kubernanny looks at the 1 % with the least time left: under 7 days for 5 minutes is a warning, under 1 day is critical. The API server only counts in bands (1, 2, 4, 7 days) and does not name the client, so the title gives the end of the band. A certificate that is rarely used can stay below the 1 % and go unseen.',
   'std.kubeletCertificate.clientTitle': (p) => `Kubelet on ${p.node}: client certificate expires in ${p.days} days`,
   'std.kubeletCertificate.serverTitle': (p) => `Kubelet on ${p.node}: server certificate expires in ${p.days} days`,
   'std.kubeletCertificate.cause':
