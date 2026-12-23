@@ -405,10 +405,10 @@ describe('the built-in lookup next to Trivy Operator', () => {
   });
 
   it('says what it cannot see, and how Trivy Operator fills the gap', async () => {
-    expect(MAPPED_COMPONENTS).toBe(18); // the module descriptions name the number
+    expect(MAPPED_COMPONENTS).toBe(19); // the module descriptions name the number
     const result = en(await check.run(ctx({}, [cnpg()]), () => true));
     expect(facts(result).slice(0, 2)).toEqual([
-      { name: 'Compares', value: 'Kubernetes and 18 recognised components, not your own images', tone: 'muted' },
+      { name: 'Compares', value: 'Kubernetes and 19 recognised components, not your own images', tone: 'muted' },
       {
         name: 'Every image',
         value: 'For every image, including your own: install Trivy Operator; Kubernanny reads its reports',

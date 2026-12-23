@@ -133,13 +133,16 @@ export function findingsFor(vulns: OsvVuln[], pkg: { ecosystem: string; name: st
  * - a hint for everything else: medium and low, and advisories no release
  *   fixes yet. A warning nobody can act on would only teach people to
  *   ignore the light.
+ *
+ * A `bundled` component follows the Kubernetes distribution, whose newest
+ * release can still ship the affected version: a high advisory is a hint there.
  */
-export function issueSeverity(findings: Finding[], reachable: boolean): IssueSeverity {
+export function issueSeverity(findings: Finding[], reachable: boolean, bundled = false): IssueSeverity {
   const fixable = findings.filter((f) => f.fixed !== null);
   if (fixable.some((f) => f.level === 'critical')) {
     return reachable ? 'critical' : 'warning';
   }
-  return fixable.some((f) => f.level === 'high') ? 'warning' : 'info';
+  return !bundled && fixable.some((f) => f.level === 'high') ? 'warning' : 'info';
 }
 
 export interface ComponentFindings {
@@ -149,6 +152,8 @@ export interface ComponentFindings {
   version: string;
   /** Has an ingress, HTTPRoute or IngressRoute: reachable from outside the cluster network. */
   reachable: boolean;
+  /** Comes with the Kubernetes distribution (`OsvPackage.bundled`). */
+  bundled?: boolean;
   findings: Finding[];
   /** Advisories of this component someone marked as not applicable; they no longer count. */
   accepted?: number;
@@ -205,7 +210,7 @@ export function vulnerabilityIssue(c: ComponentFindings): Issue | null {
     .sort(compareVersions)
     .at(-1);
   const open = n - fixable.length;
-  const severity = issueSeverity(c.findings, c.reachable);
+  const severity = issueSeverity(c.findings, c.reachable, c.bundled);
   const parts: Text[] = [
     n === 1
       ? t('vulnerabilities.worst.one', { advisories: worst })
@@ -217,6 +222,9 @@ export function vulnerabilityIssue(c: ComponentFindings): Issue | null {
         ? t('vulnerabilities.fixed', { version: fixedIn })
         : t('vulnerabilities.fixedSome', { version: fixedIn, open }),
     );
+    if (c.bundled) {
+      parts.push(t('vulnerabilities.bundled'));
+    }
   } else {
     parts.push(t('vulnerabilities.noFix'));
   }
