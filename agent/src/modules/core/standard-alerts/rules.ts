@@ -60,6 +60,8 @@ export interface Described {
   where: string;
   title: Text;
   cause: Text;
+  /** How this finding comes about, where the module's general explanation says too little (the app's "i"). */
+  explain?: Text;
   /** For a rule that can be accepted (`accept`): the workload whose annotation decides. */
   workload?: WorkloadRef;
   /** What was found, in a few words, for the list of accepted hints ("throttled at its CPU limit"). */
@@ -128,6 +130,13 @@ export const label = (labels: Record<string, string>, name: string) => (labels[n
 const ms = (seconds: number) => Math.round(seconds * 1000 * 10) / 10;
 const pct = (ratio: number) => Math.round(ratio * 1000) / 10;
 const days = (seconds: number) => Math.max(0, Math.floor(seconds / 86_400));
+
+/**
+ * The API server counts client certificates in bands of remaining days, so a quantile inside a band is only a
+ * guess (five days left reads as four). The upper end of the band is what is known for sure.
+ */
+const CLIENT_CERT_BANDS_DAYS = [1, 2, 4, 7] as const;
+const withinDays = (seconds: number) => CLIENT_CERT_BANDS_DAYS.find((d) => seconds <= d * 86_400) ?? 7;
 
 /** Share of CFS periods a container spends throttled, held for 30 min and over the last hour: the `cpu-throttled` hint. */
 export const CPU_THROTTLED_SHARE = 0.25;
@@ -583,8 +592,13 @@ export const PROM_RULES: readonly PromRule[] = [
       const node = n.node(f.labels);
       return {
         where: `${node}/${label(f.labels, 'job')}`,
-        title: t('std.clientCertificate.title', { node, days: days(f.value) }),
-        cause: t('std.clientCertificate.cause'),
+        // The lowest band is "0 seconds left": a client keeps trying with a certificate that is already refused.
+        title:
+          f.value <= 0
+            ? t('std.clientCertificate.expiredTitle', { node })
+            : t('std.clientCertificate.title', { node, days: withinDays(f.value) }),
+        cause: f.value <= 0 ? t('std.clientCertificate.expiredCause') : t('std.clientCertificate.cause'),
+        explain: t('std.clientCertificate.explain'),
       };
     },
   },

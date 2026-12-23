@@ -233,7 +233,7 @@ Every upstream alert considered:
 | KubePersistentVolumeInodesFillingUp | taken | `pv-inodes/<ns>/<pvc>` | < 3 % inodes free / < 15 % and out within 4 days (1 h) | critical / warning |
 | KubePersistentVolumeErrors | taken | `pv-errors/<pv>` | PV phase Failed or Pending (5 min) | warning ↓ (a claim waiting for it is the volumes module's) |
 | KubeQuotaExceeded | taken | `quota-exceeded/<ns>/<quota>/<resource>` | used / hard > 100 % (15 min) | warning |
-| KubeClientCertificateExpiration | taken | `client-certificate/<node>/<job>` | 1st percentile of presented client certificates < 7 days / < 1 day (5 min) | warning / critical |
+| KubeClientCertificateExpiration | taken | `client-certificate/<node>/<job>` | 1st percentile of presented client certificates < 7 days / < 1 day (5 min). The API server counts in bands, so the title says "within 1, 2, 4 or 7 days"; one that has expired and is still used gets its own title. A rarely used certificate can stay below the 1st percentile | warning / critical |
 | KubeletClientCertificateExpiration, KubeletServerCertificateExpiration | taken | `kubelet-client-certificate/<node>`, `kubelet-server-certificate/<node>` | TTL < 7 days / < 1 day (metric only where the kubelet rotates its certificates; RKE2 does not) | warning / critical |
 | KubeAPIErrorBudgetBurn | taken, errors only | `api-errors/cluster` | 5xx share (no WATCH/CONNECT) 1 h and 5 m > 14.4 %; 6 h and 30 m > 6 %, or 1 d and 2 h > 3 % | critical / warning. The latency half needs upstream's recording rules and is not included. |
 | KubeNodeNotReady, KubeNodeUnreachable, KubeNodePressure | covered | `nodes/…` | | |

@@ -141,6 +141,56 @@ describe('standard alerts from Prometheus', () => {
   });
 });
 
+/** What histogram_quantile(0.01, …) makes of one client certificate, from the API server's real buckets (Kubernetes 1.23 to 1.38). */
+const quantileOf = (secondsLeft: number) => {
+  const bounds = [
+    0, 1800, 3600, 7200, 21600, 43200, 86400, 172800, 345600, 604800, 2592000, 7776000, 15552000, 31104000,
+  ];
+  const i = bounds.findIndex((b) => secondsLeft <= b);
+  if (i < 0) {
+    return bounds.at(-1)!;
+  }
+  return i === 0 ? 0 : bounds[i - 1]! + 0.01 * (bounds[i]! - bounds[i - 1]!);
+};
+
+describe('client certificates (client-certificate)', () => {
+  const DAY = 86_400;
+  const run = async (value: number) => {
+    const { prom } = fakeProm(['apiserver_client_certificate_expiration_seconds_bucket'], {
+      [rule('client-certificate').query]: [{ metric: { job: 'apiserver', instance: '10.0.0.1:6443' }, value }],
+    });
+    return (await runPromRules(prom, inv(), { alertmanager: false })).issues;
+  };
+
+  it.each([
+    [6.9, 'warning', 'expires within 7 days'],
+    [5, 'warning', 'expires within 7 days'],
+    [3, 'warning', 'expires within 4 days'],
+    [1.5, 'warning', 'expires within 2 days'],
+    [0.9, 'critical', 'expires within 24 hours'],
+    [0.01, 'critical', 'expires within 24 hours'],
+  ])('%d days left: %s, "%s"', async (left, severity, title) => {
+    const [issue] = await run(quantileOf(left * DAY));
+    expect(issue).toMatchObject({ id: 'standard-alerts/client-certificate/n1/apiserver', severity });
+    expect(render(issue!.title, 'en')).toBe(`Client certificate presented to n1 ${title}`);
+    expect(render(issue!.explain!, 'en')).toContain('does not name the client');
+  });
+
+  it('says that a certificate has expired instead of "in 0 days"', async () => {
+    const [issue] = await run(quantileOf(-3600));
+    expect(issue!.severity).toBe('critical');
+    expect(render(issue!.title, 'en')).toBe('A client presents an expired certificate to n1');
+    expect(render(issue!.title, 'de')).toBe('Ein Client zeigt n1 ein abgelaufenes Zertifikat');
+    expect(render(issue!.cause, 'en')).toContain('refuses it');
+  });
+
+  it('stays quiet for certificates with more than a week left, and when no client used one (NaN)', async () => {
+    expect(await run(quantileOf(8 * DAY))).toEqual([]);
+    expect(await run(quantileOf(300 * DAY))).toEqual([]);
+    expect(await run(Number.NaN)).toEqual([]);
+  });
+});
+
 describe('CPU throttling (cpu-throttled)', () => {
   const NAMES = ['container_cpu_cfs_throttled_periods_total', 'container_cpu_cfs_periods_total'];
   const apiPod = (name: string, annotations?: Record<string, string>) => ({

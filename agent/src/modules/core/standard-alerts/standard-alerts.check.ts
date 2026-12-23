@@ -207,7 +207,15 @@ export async function runPromRules(
           ],
         });
       }
-      out.issues.push({ id, check: ID, severity, title: d.title, cause, actions: [] });
+      out.issues.push({
+        id,
+        check: ID,
+        severity,
+        title: d.title,
+        cause,
+        ...(d.explain ? { explain: d.explain } : {}),
+        actions: [],
+      });
       const labels = Object.fromEntries(
         (rule.match ?? rule.by).filter((l) => f.labels[l] !== undefined).map((l) => [l, f.labels[l]!]),
       );
