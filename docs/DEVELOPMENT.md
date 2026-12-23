@@ -66,7 +66,20 @@ What the tests guard beyond the logic itself:
 | `app/src/app/icons.spec.ts` | every icon the catalog names is registered |
 | `app/src/app/i18n/i18n.spec.ts` | the app's German and English dictionaries have the same keys and parameters |
 | CI step "RBAC follows the switches" | a module or action switched off in Helm loses its permissions |
+| CI job `kubernetes`, `scripts/kubernetes-versions/run.sh` | the chart installs and the agent works in a real cluster (k3s) on the lowest and a current Kubernetes version |
 | `scripts/admission-policy-test/run.sh` (by hand; Go, Helm, kubectl, network) | the admission policies compile in a real kube-apiserver with the real CRDs, and allow and deny exactly what `requests.sh` says, as the agent's ServiceAccount |
+
+## Kubernetes versions
+
+The chart's `kubeVersion` (`deploy/helm/kubernanny/Chart.yaml`) is the lowest version the agent works with: 1.23, the first with `autoscaling/v2`. Everything else it reads is older (`policy/v1` and CronJobs in `batch/v1` came with 1.21). A missing API version answers 404, which the agent takes for "not installed", so on 1.22 the autoscaler check would stay silent instead of failing.
+
+The CI job `kubernetes` installs chart and image into a real single-node cluster (k3s) of the lowest and of a current version and checks that every built-in API the agent reads is served, that every view answers, that no module fails and nothing is refused, that a restart goes through, and that the admission policies hold where the version has them (1.30 and newer). By hand, on Linux as root, with helm, kubectl and jq:
+
+```sh
+sudo scripts/kubernetes-versions/run.sh ./k3s   # the k3s binary of the version, pulls the published agent image
+```
+
+Reading a new built-in API: add its path to the list in the script.
 
 ## Lint and format
 

@@ -1,6 +1,7 @@
 # Kubernanny agent, plain manifests for `kubectl apply -f`. Same as the Helm chart
 # with its defaults (namespace kubernanny, read-only plus the issue actions that
 # are on by default, no ingress). Pair afterwards: kubectl -n kubernanny logs deploy/kubernanny
+# Needs Kubernetes 1.23+; before 1.30, kubectl reports the ValidatingAdmissionPolicies as unknown and creates the rest.
 apiVersion: v1
 kind: Namespace
 metadata:

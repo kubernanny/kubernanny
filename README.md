@@ -40,6 +40,8 @@ helm install kubernanny oci://ghcr.io/kubernanny/charts/kubernanny -n kubernanny
 kubectl -n kubernanny logs deploy/kubernanny
 ```
 
+Needs Kubernetes 1.23 or newer; from 1.30 on an admission policy also holds the agent to exactly what its actions change.
+
 The log shows a QR code. Scan it in the app or with your phone's camera, or open the link in a browser: that's the whole setup. The log carries only a one-time pairing code and the agent's public key; each device makes its own key pair, and every call is end-to-end encrypted, so it works the same over a VPN, the LAN or plain HTTP ([docs/PROTOCOL.md](docs/PROTOCOL.md)).
 
 <img src="docs/screenshots/56-terminal-pairing.png" alt="The agent's log with a QR code" width="520">
