@@ -63,8 +63,10 @@ describe('weekly report', () => {
 
     // Many different issues, each once: the total stays bounded, open ones are kept.
     const many = new EpisodeLog(0);
-    for (let i = 0; i < MAX_EPISODES + 50; i++) {
-      many.record([issue(`i${i}`, 'warning', i), issue('open', 'warning', 0)], i);
+    // 50 per check: one each made this quadratic, and it timed out on a busy CI runner.
+    for (let from = 0; from < MAX_EPISODES + 50; from += 50) {
+      const batch = Array.from({ length: 50 }, (_, k) => issue(`i${from + k}`, 'warning', from + k));
+      many.record([...batch, issue('open', 'warning', 0)], from + 49);
     }
     const all = many.lastWeek(MAX_EPISODES + 50);
     expect(all).toHaveLength(MAX_EPISODES);
