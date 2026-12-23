@@ -77,10 +77,13 @@ describe('hostile peers', () => {
   const side = (id: string) =>
     (relay.app.get(AgentHub) as unknown as { agents: Map<string, { socket: WebSocket }> }).agents.get(id)?.socket;
 
+  /** The net.Socket below a WebSocket, which keeps the errors ws swallows. */
+  // eslint-disable-next-line no-underscore-dangle -- ws has no public way to it
+  const rawOf = (ws: WebSocket) => (ws as unknown as { _socket: Socket })._socket;
+
   /** Stops reading, then sends `message` `times` times. */
   async function flood(ws: WebSocket, message: string | Uint8Array, times: number) {
-    // eslint-disable-next-line no-underscore-dangle -- ws keeps its net.Socket there; pausing it is the point of the test
-    const raw = (ws as unknown as { _socket: Socket })._socket;
+    const raw = rawOf(ws);
     raw.pause();
     for (let i = 0; i < times; i++) {
       ws.send(message);
@@ -100,10 +103,13 @@ describe('hostile peers', () => {
     const socket = side(id)!;
     // Why the relay lost the peer, should it: a bare "undefined" told nothing.
     const ended: string[] = [];
-    socket.on('error', (err: Error) => ended.push(`relay: ${err.message}`));
-    socket.on('close', (code: number, reason: Buffer) => ended.push(`relay: ${code} ${reason.toString()}`));
-    ws.on('error', (err) => ended.push(`peer: ${err.message}`));
-    ws.on('close', (code, reason) => ended.push(`peer: ${code} ${reason.toString()}`));
+    for (const [name, end] of [
+      ['relay', socket],
+      ['peer', ws],
+    ] as const) {
+      rawOf(end).on('error', (err) => ended.push(`${name}: ${err.message}`));
+      end.on('close', (code) => ended.push(`${name}: closed ${code}`));
+    }
     let most = 0;
     const timer = setInterval(() => (most = Math.max(most, socket.bufferedAmount)), 1);
     // More than the kernel's buffers take (a pong is 6 bytes on the wire).
