@@ -6,13 +6,20 @@
 #   sudo scripts/kubernetes-versions/run.sh <k3s binary> [image.tar]
 #
 # image.tar: a `docker save` archive holding $IMAGE (repository:tag); without one, the image is pulled.
-# Needs root (k3s), helm, kubectl, jq. Starts its own k3s in a temporary directory and stops it again.
+# Needs root (k3s), helm, kubectl, jq. Starts its own k3s in a temporary directory and stops it again. k3s and
+# the kubelet share fixed paths on a host, so it refuses to start on a machine that already runs Kubernetes.
 set -euo pipefail
 K3S=$(readlink -f "$1")
 ARCHIVE=${2:-}
 IMAGE=${IMAGE:-}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PORT=${PORT:-16443}
+# Cleaning up unmounts what lies below these paths: with a cluster of someone else, its volumes.
+if awk '$2 ~ "^/run/k3s/|^/var/lib/kubelet/"{found=1} END{exit !found}' "${MOUNTS:-/proc/mounts}" ||
+  pgrep -x 'k3s|k3s-server|k3s-agent|rke2|kubelet|k0s|microk8s' >/dev/null; then
+  echo "This machine already runs Kubernetes (or has volumes of it mounted). Run this on another one." >&2
+  exit 2
+fi
 WORK=$(mktemp -d)
 export KUBECONFIG="$WORK/kubeconfig"
 SERVER=
