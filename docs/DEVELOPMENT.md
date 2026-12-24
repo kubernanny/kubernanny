@@ -73,7 +73,7 @@ What the tests guard beyond the logic itself:
 
 The chart's `kubeVersion` (`deploy/helm/kubernanny/Chart.yaml`) is the lowest version the agent works with: 1.23, the first with `autoscaling/v2`. Everything else it reads is older (`policy/v1` and CronJobs in `batch/v1` came with 1.21). A missing API version answers 404, which the agent takes for "not installed", so on 1.22 the autoscaler check would stay silent instead of failing.
 
-The CI job `kubernetes` installs chart and image into a real single-node cluster (k3s) of the lowest and of a current version and checks that every built-in API the agent reads is served, that every view answers, that no module fails and nothing is refused, that a restart goes through, and that the admission policies hold where the version has them (1.30 and newer). By hand, on Linux as root, with helm, kubectl and jq:
+The CI job `kubernetes` installs chart and image into a real single-node cluster (k3s) of the lowest and of a current version and checks that every built-in API the agent reads is served, that every view answers, that no module fails and nothing is refused, that a restart goes through, and that the admission policies hold where the version has them (1.30 and newer). By hand, on Linux as root, with helm, kubectl and jq, on a machine that runs no Kubernetes itself (the script refuses otherwise, since both would share `/run/k3s` and `/var/lib/kubelet`):
 
 ```sh
 sudo scripts/kubernetes-versions/run.sh ./k3s   # the k3s binary of the version, pulls the published agent image
