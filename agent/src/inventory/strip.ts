@@ -218,7 +218,9 @@ export function stripJob(o: unknown): Obj {
 
 export function stripCronJob(o: unknown): Obj {
   const c = o as Obj;
-  const spec = isObj(c.spec) ? pick(c.spec, ['schedule', 'suspend', 'timeZone', 'concurrencyPolicy']) : undefined;
+  const spec = isObj(c.spec)
+    ? pick(c.spec, ['schedule', 'suspend', 'timeZone', 'concurrencyPolicy', 'startingDeadlineSeconds'])
+    : undefined;
   if (spec && isObj(c.spec) && isObj(c.spec.jobTemplate)) {
     spec.jobTemplate = { spec: { template: stripTemplate((c.spec.jobTemplate.spec as Obj | undefined)?.template) } };
   }

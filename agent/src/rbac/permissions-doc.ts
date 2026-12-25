@@ -5,7 +5,14 @@ import { render } from '../i18n/text';
 import { CORE_CHECKS } from '../modules/core';
 import { INTEGRATIONS } from '../modules/integrations';
 import { CheckModule, CoreCheck } from '../modules/module';
-import { INVENTORY_READS, NAMESPACE_ROLE, NEVER, WRITE_EFFECTS, WriteActionType } from './permissions';
+import {
+  CONTROL_PLANE_ROLE,
+  INVENTORY_READS,
+  NAMESPACE_ROLE,
+  NEVER,
+  WRITE_EFFECTS,
+  WriteActionType,
+} from './permissions';
 import { rbacExport, Rule, WRITE_ACTIONS } from './rules';
 import { SWITCHES } from './switches';
 
@@ -21,6 +28,7 @@ export function permissionSections(valuesPaths: ReadonlySet<string>): Record<str
     modules: moduleTable(),
     inventory: inventoryTable(),
     role: roleTable(),
+    'control-plane': controlPlaneTable(),
     never: NEVER.map((n) => `- ${n.what}`).join('\n'),
     switches: switchMatrix(valuesPaths),
   };
@@ -151,6 +159,15 @@ function roleTable(): string {
       (r) =>
         `| ${r.resources.map((x) => (r.group ? `${r.group}/${x}` : x)).join(', ')} | ${r.names.map(code).join(', ') || 'any (see why)'} | ${r.verbs.join(', ')} | ${r.holds} |`,
     ),
+  ].join('\n');
+}
+
+function controlPlaneTable(): string {
+  const r = CONTROL_PLANE_ROLE;
+  return [
+    '| Resources | Names | Verbs | What for |',
+    '|---|---|---|---|',
+    `| ${r.group}/${r.resources.join(', ')} | ${r.names.map(code).join(', ')} | ${r.verbs.join(', ')} | ${r.holds} |`,
   ].join('\n');
 }
 

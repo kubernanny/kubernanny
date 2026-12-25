@@ -102,14 +102,77 @@ export const de = {
 
   // ---------- API server ----------
   'module.apiserver.name': 'API-Server',
-  'module.apiserver.description': 'Erreichbarkeit und Zertifikat des API-Servers.',
+  'module.apiserver.description':
+    'Zertifikat des API-Servers, Scheduler und Controller-Manager, fremde APIs und Namespaces, die beim Löschen hängen.',
   'apiserver.cert.expired': 'Zertifikat des API-Servers abgelaufen',
   'apiserver.cert.expiring': (p: { age: string }) => `Zertifikat des API-Servers läuft in ${p.age} ab`,
   'apiserver.cert.cause':
     'Danach erreicht nichts mehr den API-Server: kubectl, Controller, Kubelets. RKE2 und k3s erneuern es beim Neustart, wenn es in weniger als 90 Tagen abläuft (rke2 certificate rotate).',
+  'apiserver.stat.controlPlane': 'Scheduler und Controller',
   'apiserver.stat.certValidUntil': 'Zertifikat gültig bis',
   'apiserver.summary.cert': (p: { age: string }) => `Zertifikat noch ${p.age} gültig`,
   'apiserver.summary.reachable': 'Erreichbar',
+
+  // ---------- control plane, addresses, silent failures ----------
+  'pods.restarts.title': (p: { workload: string; n: number; age: string }) =>
+    `${p.workload}: ${p.n} Neustarts in ${p.age}`,
+  'pods.restarts.cause': (p: { container: string; ago: string; reason: string; exitCode: number }) =>
+    `Container ${p.container} läuft jedes Mal eine Weile und stirbt dann, zuletzt vor ${p.ago} (${p.reason}, Code ${p.exitCode}).${p.reason === 'OOMKilled' ? ' Er braucht mehr Speicher, als sein Limit erlaubt, oder verliert welchen.' : ' Das Log des letzten Laufs zeigt, warum.'}`,
+  'workloads.notCreated': (p: { message: string }) => `Kubernetes darf die Pods nicht anlegen: ${p.message}`,
+  'workloads.notScheduled': (p: { message: string }) => `Kein Node nimmt den Pod: ${p.message}`,
+  'workloads.podWaits': (p: { pod: string; message: string }) => `${p.pod}: ${p.message}`,
+  'workloads.nodeNotReady': (p: { pod: string; node: string }) =>
+    `${p.pod} liegt auf Node ${p.node}, und der ist nicht bereit.`,
+  'workloads.initRuns': (p: { container: string; age: string }) =>
+    `Init-Container ${p.container} läuft seit ${p.age}, erst danach starten die eigentlichen Container.`,
+  'workloads.dns.title': 'Cluster-DNS läuft nicht',
+  'workloads.dns.cause': (p: { service: string }) =>
+    `Hinter ${p.service} steht kein einziger Pod. Kein Pod kann mehr Namen auflösen, weder im Cluster noch im Internet. Prüfe, ob CoreDNS auf 0 skaliert oder gelöscht wurde.`,
+  'jobs.blocked.title': (p: { cron: string; age: string }) => `CronJob ${p.cron}: ein Lauf hängt seit ${p.age}`,
+  'jobs.blocked.cause': (p: { job: string }) =>
+    `${p.job} endet nicht. Wegen concurrencyPolicy: Forbid fällt solange jeder weitere Lauf aus. activeDeadlineSeconds im Job bricht so einen Lauf künftig von selbst ab.`,
+  'jobs.piling.title': (p: { cron: string; n: number }) => `CronJob ${p.cron}: ${p.n} Läufe gleichzeitig`,
+  'jobs.piling.cause': (p: { job: string; age: string }) =>
+    `Die Läufe enden nicht und stapeln sich, der älteste (${p.job}) seit ${p.age}. concurrencyPolicy: Forbid verhindert das Stapeln, activeDeadlineSeconds bricht hängende Läufe ab.`,
+  'jobs.late.title': (p: { cron: string }) => `CronJob ${p.cron} startet nicht mehr`,
+  'jobs.late.cause': (p: { age: string; schedule: string }) =>
+    `Der letzte Lauf begann vor ${p.age}, nach dem Zeitplan (${p.schedule}) hätte längst ein neuer beginnen müssen. Meist steht der kube-controller-manager, oder der CronJob darf keine Jobs anlegen (Quota, Webhook).`,
+  'jobs.late.never': (p: { age: string; schedule: string }) =>
+    `Seit ${p.age} angelegt und noch nie gelaufen, obwohl der Zeitplan (${p.schedule}) einen Lauf vorsah. Meist steht der kube-controller-manager, oder der CronJob darf keine Jobs anlegen (Quota, Webhook).`,
+  'controlPlane.stopped.title': (p: { name: string; age: string }) => `${p.name} meldet sich seit ${p.age} nicht`,
+  'controlPlane.scheduler.cause':
+    'Neue Pods bekommen keinen Node und bleiben Pending, auch der Ersatz für abgestürzte oder verdrängte. Was schon läuft, läuft weiter. Prüfe den Pod kube-scheduler auf den Control-Plane-Nodes (bei k3s den Dienst k3s).',
+  'controlPlane.controllerManager.cause':
+    'Der Cluster heilt sich nicht mehr: Ausgefallene Pods werden nicht ersetzt, Rollouts und CronJobs bleiben stehen, und ein ausgefallener Node fällt nicht auf. Andere Prüfungen können solange veraltete Zustände zeigen. Prüfe den Pod kube-controller-manager auf den Control-Plane-Nodes (bei k3s den Dienst k3s).',
+  'apiserver.api.title': (p: { api: string }) => `API ${p.api} antwortet nicht`,
+  'apiserver.api.cause': (p: { api: string }) =>
+    `Eine andere Komponente liefert diese API, und die ist nicht erreichbar. Solange lassen sich Namespaces nicht löschen, und kubectl wird langsam. Ist sie deinstalliert, entferne den Rest: kubectl delete apiservice ${p.api}`,
+  'namespaces.terminating.title': (p: { namespace: string; age: string }) =>
+    `Namespace ${p.namespace} wird seit ${p.age} gelöscht`,
+  'namespaces.terminating.cause': (p: { message?: string }) =>
+    `Das Löschen hängt. ${p.message ?? 'Kubernetes nennt keinen Grund.'} Meist fehlt der Controller, der einen Finalizer entfernen müsste, weil er zuerst deinstalliert wurde.`,
+  'module.routes.name': 'Adressen',
+  'module.routes.description':
+    'Ob jede Adresse (Ingress, HTTPRoute, IngressRoute) ein Ziel hat, und wie lange ihre Zertifikate noch gelten.',
+  'routes.title': (p: { route: string }) => `${p.route} führt ins Leere`,
+  'routes.noService': (p: { service: string }) =>
+    `Der Service ${p.service}, an den die Adresse weiterleitet, existiert nicht. Besucher sehen einen Fehler.`,
+  'routes.noPort': (p: { service: string; port: string; ports: string }) =>
+    `Der Service ${p.service} hat keinen Port ${p.port} (er hat: ${p.ports}). Besucher sehen einen Fehler.`,
+  'routes.noPods': (p: { service: string; selector: string }) =>
+    `Der Service ${p.service} findet keine Pods: Kein Workload im Namespace trägt die Labels seines selectors (${p.selector}).`,
+  'routes.certificate.expired': (p: { age: string; secret: string }) =>
+    `Seit ${p.age} abgelaufen, Browser warnen vor der Seite. Das Zertifikat liegt im Secret ${p.secret}.`,
+  'routes.certificate.expiring': (p: { secret: string }) =>
+    `Der Ingress-Controller liefert es so aus, eine Erneuerung ist nicht angekommen. Das Zertifikat liegt im Secret ${p.secret}.`,
+  'routes.stat.routes': 'Adressen',
+  'routes.stat.certificates': 'Zertifikate geprüft',
+  'routes.summary.ok': (p: { n: number }) => `${n1(p.n, 'Ziel', 'Ziele')} erreichbar`,
+  'routes.summary.problems': (p: { n: number }) => `${n1(p.n, 'Problem', 'Probleme')} mit Adressen`,
+  'volumes.pending.noClass': (p: { storageClass: string }) =>
+    `Die StorageClass ${p.storageClass} gibt es in diesem Cluster nicht, deshalb legt niemand das Volume an.`,
+  'explain.routes':
+    'Vergleicht jeden Ingress, jede HTTPRoute und IngressRoute mit den Services und Pods: Service oder Port fehlt, oder kein Workload passt zum selector. Workloads, die absichtlich auf 0 stehen, zählen nicht. Für TLS-Hosts zusätzlich das Zertifikat, das der Ingress-Controller im Cluster ausliefert; geht das nicht, bleibt der Host ungeprüft.',
 
   // ---------- workloads ----------
   'module.pods.name': 'Workloads',
@@ -910,11 +973,11 @@ export const de = {
   'explain.etcd':
     'Prüft die etcd-Pods in kube-system: fällt ein Mitglied aus, ist das eine Warnung, fehlt das Quorum, ist es kritisch. Auf RKE2 und k3s zusätzlich die etcd-Snapshots: keiner, fehlgeschlagen oder älter als 26 h.',
   'explain.apiserver':
-    'Liest das Zertifikat, das der API-Server beim Verbindungsaufbau zeigt. Läuft es in 30 Tagen ab, ist das eine Warnung, in 7 Tagen kritisch. RKE2 und k3s erneuern es beim Neustart.',
+    'Liest das Zertifikat, das der API-Server beim Verbindungsaufbau zeigt. Läuft es in 30 Tagen ab, ist das eine Warnung, in 7 Tagen kritisch. Scheduler und Controller-Manager erneuern alle paar Sekunden je eine Lease in kube-system; bleibt das 5 Minuten aus und arbeitet auch nichts mehr, ist das kritisch. Dazu fremde APIs, die 5 Minuten nicht antworten, und Namespaces, die länger als 15 Minuten gelöscht werden.',
   'explain.kubernetesSupport':
     'Vergleicht die Kubernetes-Minor-Version mit einer eingebauten Tabelle der Supportenden von kubernetes.io. Ab 60 Tagen vor dem Ende Warnung. Mit Prometheus zusätzlich veraltete APIs, die noch abgefragt werden und mit dem nächsten Upgrade wegfallen.',
   'explain.pods':
-    'Aus den Pods und Workloads der Kubernetes-API, ohne Prometheus: Container in CrashLoopBackOff oder mit Image-Fehler (kritisch), Pods länger als 10 Minuten Pending, Workloads ohne bereite Replika, fehlgeschlagene Jobs. Eine Absturzschleife zählt, bis der Container durchläuft, und neue Pods haben 5 Minuten zum Starten. Mehrere Pods eines Workloads sind ein Problem.',
+    'Aus den Pods und Workloads der Kubernetes-API, ohne Prometheus: Container in CrashLoopBackOff oder mit Image-Fehler (kritisch), Pods länger als 10 Minuten Pending, Workloads ohne bereite Replika, fehlgeschlagene, hängende oder ausbleibende Jobs, Container mit immer neuen Neustarts. Eine Absturzschleife zählt, bis der Container durchläuft, und neue Pods haben 5 Minuten zum Starten. Mehrere Pods eines Workloads sind ein Problem.',
   'explain.pdb':
     'Ein PodDisruptionBudget, das null Unterbrechungen erlaubt, obwohl alle Pods gesund sind: Ein Drain (kured, Upgrade) kann den Pod nicht verdrängen und wartet.',
   'explain.hpa':

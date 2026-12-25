@@ -21,6 +21,7 @@ export const EXPLANATIONS: Record<string, { key: MessageKey; anchor: string }> =
   pods: { key: 'explain.pods', anchor: 'workloads-pods' },
   pdb: { key: 'explain.pdb', anchor: 'disruption-budgets-pdb' },
   hpa: { key: 'explain.hpa', anchor: 'autoscalers-hpa' },
+  routes: { key: 'explain.routes', anchor: 'addresses-routes' },
   volumes: { key: 'explain.volumes', anchor: 'volumes-volumes' },
   'standard-alerts': { key: 'explain.standardAlerts', anchor: 'standard-alerts-standard-alerts' },
   security: { key: 'explain.security', anchor: 'security-posture-security' },

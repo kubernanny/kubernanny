@@ -10,6 +10,7 @@ import { PdbCheck } from './disruption-budgets';
 import { EtcdCheck } from './etcd';
 import { NodeClocksCheck } from './node-clocks';
 import { NodesCheck } from './nodes';
+import { RoutesCheck } from './routes';
 import { StandardAlertsCheck } from './standard-alerts/standard-alerts.check';
 import { VolumesCheck } from './volumes';
 import { WorkloadsCheck } from './workloads';
@@ -31,6 +32,7 @@ export const CORE_CHECKS: readonly CoreCheck[] = [
   new ApiServerCheck(),
   new KubernetesSupportCheck(),
   new WorkloadsCheck(),
+  new RoutesCheck(),
   new PdbCheck(),
   new HpaCheck(),
   new VolumesCheck(),

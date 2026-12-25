@@ -83,6 +83,7 @@ A module's reads are granted only while the module is not in `checks.disabled`. 
 | `apiserver` | API server | yes | nothing of its own (the inventory) |  |  | `checks.disabled: [apiserver]`: not run; removes its issues |
 | `kubernetes-support` | Kubernetes version | yes | nothing of its own (the inventory) |  |  | `checks.disabled: [kubernetes-support]`: not run; removes its issues |
 | `pods` | Workloads | yes | nothing of its own (the inventory) | `restart`, `logs`, `job-rerun`, `job-delete`, `cleanup-pods`, `force-delete-terminating`, `config-change-hint` |  | `checks.disabled: [pods]`: not run; removes the permissions of `cleanup-pods`, `config-change-hint`, `force-delete-terminating`, `job-delete`, `job-rerun`, its issues |
+| `routes` | Addresses | yes | get, list `cert-manager.io/certificates`: whether an expiring certificate is one cert-manager already reports |  |  | `checks.disabled: [routes]`: not run; removes its RBAC rules, its issues |
 | `pdb` | Disruption budgets | yes | get, list `policy/poddisruptionbudgets`: budgets that allow no disruption and block node drains |  |  | `checks.disabled: [pdb]`: not run; removes its RBAC rules, its issues |
 | `hpa` | Autoscalers | yes | get, list `autoscaling/horizontalpodautoscalers`: autoscalers that cannot read metrics or are stuck at their maximum |  |  | `checks.disabled: [hpa]`: not run; removes its RBAC rules, its issues |
 | `volumes` | Volumes | yes | nothing of its own (the inventory) | `pvc-expand` |  | `checks.disabled: [volumes]`: not run; removes the permissions of `pvc-expand`, its issues |
@@ -148,6 +149,16 @@ These lines are in the ClusterRole whatever is switched off: every check builds 
 | coordination.k8s.io/leases | any (see why) | create | creates that Lease on first start (again, `create` cannot be limited by name) |
 <!-- /generated:role -->
 
+## In `kube-system` (Role)
+
+Two objects by name, only to read. `checks.disabled: [apiserver]` removes the Role.
+
+<!-- generated:control-plane -->
+| Resources | Names | Verbs | What for |
+|---|---|---|---|
+| coordination.k8s.io/leases | `kube-scheduler`, `kube-controller-manager` | get | when the scheduler and the controller manager last renewed their Lease: whether they are alive. Without this Role the agent does not judge them |
+<!-- /generated:control-plane -->
+
 ## What it never has
 
 In no combination of switches, enforced by `agent/src/permissions-doc.spec.ts` against the chart with everything switched on and against `deploy/install.yaml`:
@@ -191,7 +202,7 @@ Every switch of `values.yaml` (a test fails when one is added without a row here
 | `backupCheck.enabled: false (default)` | yes | the Role `kubernanny-backup-check` in the sandbox namespace (create and delete CNPG Clusters and Jobs, list their pods and volumes, read their logs and ObjectStores, the ConfigMap `kubernanny-backup-check`) and the sandbox namespace itself |  |  | no restore checks (prototype, docs/BACKUP-CHECK.md): nothing is ever restored or created outside the agent's own namespace |
 | `serviceMonitor.enabled: false (default)` | yes |  |  |  | no ServiceMonitor; `/metrics` on port 9100 stays, without names |
 | `networkPolicy.enabled: true` | yes |  |  |  | adds a NetworkPolicy: port 8080 only from the ingress controller namespace, 9100 only from the monitoring namespace |
-| `networkPolicy.egress.enabled: true` | yes |  |  | everything except DNS, the API server, the monitoring namespace and the HTTPS rules below |  |
+| `networkPolicy.egress.enabled: true` | yes |  |  | everything except DNS, the API server, the monitoring and ingress controller namespaces and the HTTPS rules below |  |
 | `networkPolicy.egress.internetHttps: false` | yes |  |  | with egress on: HTTPS to the internet (notifications to public services, api.osv.dev). Only together with `networkPolicy.egress.apiServerCIDRs`: without it the API-server rule allows its ports, 443 included, to any address |  |
 | `actions.disabled: [argocd-refresh]` | yes | patch `argoproj.io/applications`, once `argocd-rollback`, `argocd-sync`, `argocd-sync-prune`, `argocd-sync-replace`, `argocd-terminate-op`, `statefulset-recreate` is disabled too | `POST /api/actions/argocd-refresh` answers 403 `ACTION_DISABLED` | | |
 | `actions.disabled: [argocd-rollback]` | yes | patch `argoproj.io/applications`, once `argocd-refresh`, `argocd-sync`, `argocd-sync-prune`, `argocd-sync-replace`, `argocd-terminate-op`, `statefulset-recreate` is disabled too | `POST /api/argocd/rollback` answers 403 `ACTION_DISABLED` | | |
@@ -216,6 +227,7 @@ Every switch of `values.yaml` (a test fails when one is added without a row here
 | `checks.disabled: [nodes]` | yes | the permissions of `uncordon` |  |  | not run, no issues |
 | `checks.disabled: [etcd]` | yes | get, list `k3s.cattle.io/etcdsnapshotfiles` |  |  | not run, no issues |
 | `checks.disabled: [pods]` | yes | the permissions of `cleanup-pods`, `config-change-hint`, `force-delete-terminating`, `job-delete`, `job-rerun` |  |  | not run, no issues |
+| `checks.disabled: [routes]` | yes | get, list `cert-manager.io/certificates` |  |  | not run, no issues |
 | `checks.disabled: [pdb]` | yes | get, list `policy/poddisruptionbudgets` |  |  | not run, no issues |
 | `checks.disabled: [hpa]` | yes | get, list `autoscaling/horizontalpodautoscalers` |  |  | not run, no issues |
 | `checks.disabled: [volumes]` | yes | the permissions of `pvc-expand` |  |  | not run, no issues |

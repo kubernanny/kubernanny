@@ -1,7 +1,10 @@
+import { evaluateCronJobs } from '../../checks/cron.check';
+import { notReadyReason } from '../../checks/not-ready-reason';
 import {
   configMapQuestions,
   evaluateFinishedPods,
   evaluatePods,
+  evaluateRestarts,
   evaluateStuckTerminating,
   pendingOnly,
 } from '../../checks/pods.check';
@@ -47,13 +50,14 @@ export function evaluateWorkloads(
       check: 'pods',
       severity: ready === 0 ? 'critical' : 'warning',
       title: t('workloads.title', { workload: `${ns}/${w.metadata.name}`, ready, desired }),
-      cause: waiting
-        ? waiting
-        : stuck
+      cause:
+        notReadyReason(inv, kind, w, desired) ??
+        waiting ??
+        (stuck
           ? rawOr(progressing?.message, t('workloads.stuck'))
           : ready === 0
             ? t(kind === 'DaemonSet' ? 'workloads.noneReady.daemonSet' : 'workloads.noneReady.replica')
-            : t('workloads.someNotReady', { missing: desired - ready, desired }),
+            : t('workloads.someNotReady', { missing: desired - ready, desired })),
       actions: [restart],
     });
   }
@@ -99,6 +103,41 @@ export function evaluateOrphanedStatefulSetPods(inv: Inventory): Issue[] {
     cause: t('workloads.orphaned.cause', { pods: pods.sort().join(', '), n: pods.length }),
     actions: [],
   }));
+}
+
+/**
+ * The cluster's DNS without a single pod (scaled to 0, deleted): then no name
+ * resolves and most things fail in their own ways. Pods that are there but
+ * not ready are their workload's issue. A distribution that serves DNS
+ * without such a Service is not judged.
+ */
+export function evaluateClusterDns(inv: Inventory): Issue[] {
+  const dns = inv.services.filter(
+    (s) =>
+      s.metadata.namespace === 'kube-system' &&
+      s.spec?.ports?.some((p) => p.port === 53) &&
+      Object.keys(s.spec.selector ?? {}).length > 0,
+  );
+  const served = dns.some((s) =>
+    inv.pods.some(
+      (p) =>
+        p.metadata.namespace === 'kube-system' &&
+        !p.metadata.deletionTimestamp &&
+        selects({ matchLabels: s.spec?.selector }, p.metadata.labels),
+    ),
+  );
+  return dns.length === 0 || served
+    ? []
+    : [
+        {
+          id: 'workloads/dns',
+          check: 'pods',
+          severity: 'critical',
+          title: t('workloads.dns.title'),
+          cause: t('workloads.dns.cause', { service: `kube-system/${dns[0].metadata.name}` }),
+          actions: [],
+        },
+      ];
 }
 
 /** The label job-rerun puts on the copy of a failed stand-alone Job, naming the original. */
@@ -208,7 +247,15 @@ export function evaluateJobs(inv: Inventory): Issue[] {
 
 export class WorkloadsCheck extends CoreCheck {
   readonly id = 'pods';
-  override readonly uses = ['pods', 'deployments', 'statefulsets', 'daemonsets', 'jobs', 'cronjobs'] as const;
+  override readonly uses = [
+    'pods',
+    'deployments',
+    'statefulsets',
+    'daemonsets',
+    'jobs',
+    'cronjobs',
+    'services',
+  ] as const;
   readonly name = t('module.pods.name');
   readonly icon = 'cube-outline';
   readonly description = t('module.pods.description');
@@ -224,7 +271,12 @@ export class WorkloadsCheck extends CoreCheck {
   ] as const;
 
   protected async check(ctx: ModuleContext): Promise<ModuleResult> {
-    const podIssues = evaluatePods(ctx.inv.pods, ctx.now, ctx.restartOn ? await changedConfigMaps(ctx) : undefined);
+    const podIssues = evaluatePods(
+      ctx.inv.pods,
+      ctx.now,
+      ctx.restartOn ? await changedConfigMaps(ctx) : undefined,
+      ctx.inv.jobs,
+    );
     const pending = pendingOnly(ctx.inv.pods, ctx.now);
     // A workload whose crashing pods are already reported needs no second issue. Pods that do not
     // start are different: the workload was reported before their grace period ended, and stays the
@@ -236,7 +288,10 @@ export class WorkloadsCheck extends CoreCheck {
       ...podIssues.filter((i) => !reported.has(i.id.replace(/^pods\//, ''))),
       ...workloadIssues,
       ...evaluateOrphanedStatefulSetPods(ctx.inv),
+      ...evaluateRestarts(ctx.inv.pods, ctx.now),
+      ...evaluateClusterDns(ctx.inv),
       ...evaluateJobs(ctx.inv),
+      ...evaluateCronJobs(ctx.inv, podIssues),
       ...evaluateStuckTerminating(ctx.inv.pods, ctx.inv.nodes, ctx.now),
       ...evaluateFinishedPods(ctx.inv.pods, ctx.inv.jobs, ctx.now),
     ];
