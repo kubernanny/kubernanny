@@ -1,3 +1,4 @@
+import { namespaceWaitsFor } from '../checks/control-plane.check';
 import type { Node } from '../checks/nodes.check';
 import type { Pod } from '../checks/pods.check';
 import { Condition, ObjectMeta } from '../checks/types';
@@ -107,6 +108,8 @@ export interface CronJob {
   spec?: {
     schedule?: string;
     suspend?: boolean;
+    concurrencyPolicy?: string;
+    startingDeadlineSeconds?: number;
     jobTemplate?: {
       spec?: {
         template?: {
@@ -132,6 +135,8 @@ export interface Service {
 
 export interface Ingress {
   metadata: ObjectMeta;
+  /** Where the ingress controller answers for it. */
+  status?: { loadBalancer?: { ingress?: { ip?: string; hostname?: string }[] } };
   spec?: {
     ingressClassName?: string;
     tls?: { hosts?: string[]; secretName?: string }[];
@@ -205,12 +210,26 @@ export interface Usage {
   memBytes: number;
 }
 
+export interface TerminatingNamespace {
+  name: string;
+  /** ms */
+  since: number;
+  waitsFor?: string;
+}
+
+interface Namespace {
+  metadata: ObjectMeta & { deletionTimestamp?: string };
+  status?: { conditions?: Condition[] };
+}
+
 /** Everything one run reads from the API, once. Checks, discovery and the detail views all derive from it. */
 export interface Inventory {
   at: Date;
   version: { gitVersion?: string; platform?: string } | null;
   groups: Set<string>;
   namespaces: string[];
+  /** Namespaces being deleted: since when, and what Kubernetes says it still waits for. Absent in tests. */
+  terminatingNamespaces?: TerminatingNamespace[];
   nodes: FullNode[];
   pods: FullPod[];
   deployments: Workload[];
@@ -360,7 +379,7 @@ export async function gatherInventory(kube: KubeClient, now: Date, options: Gath
     nodeMetrics,
     podMetrics,
   ] = await Promise.all([
-    read<{ metadata: ObjectMeta }>('namespaces', '/api/v1/namespaces', lastNamespaces),
+    read<Namespace>('namespaces', '/api/v1/namespaces', lastNamespaces),
     read<Workload>('deployments', '/apis/apps/v1/deployments', previous?.deployments),
     read<Workload>('statefulsets', '/apis/apps/v1/statefulsets', previous?.statefulsets),
     read<Workload>('daemonsets', '/apis/apps/v1/daemonsets', previous?.daemonsets),
@@ -417,6 +436,16 @@ export async function gatherInventory(kube: KubeClient, now: Date, options: Gath
     version,
     groups,
     namespaces: namespaces.map((n) => n.metadata.name),
+    // A failed read leaves only the last names: what was being deleted then stays known.
+    terminatingNamespaces: stale.includes('namespaces')
+      ? (previous?.terminatingNamespaces ?? [])
+      : namespaces
+          .filter((n) => n.metadata.deletionTimestamp)
+          .map((n) => ({
+            name: n.metadata.name,
+            since: Date.parse(n.metadata.deletionTimestamp!),
+            waitsFor: namespaceWaitsFor(n.status?.conditions),
+          })),
     nodes,
     pods,
     deployments,

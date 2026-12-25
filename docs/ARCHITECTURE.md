@@ -69,7 +69,7 @@ agent/src
 ├── checks/                 pure functions: Kubernetes objects in, issues out (nodes, pods, etcd, Longhorn, …)
 ├── modules/
 │   ├── module.ts           the base classes: CheckModule, CoreCheck, Integration
-│   ├── core/               core checks, one file each: nodes, etcd, API server, workloads, PDBs, HPAs, volumes
+│   ├── core/               core checks, one file each: nodes, etcd, API server (and the control plane behind it), workloads, addresses, PDBs, HPAs, volumes
 │   ├── kubernetes-support/ end-of-life table of Kubernetes minors and the check against it
 │   ├── integrations/       one Integration subclass per tool (Longhorn, Argo CD, CNPG, Prometheus, Gatus, Uptime Kuma, …)
 │   └── service-proxy.ts    HTTP to in-cluster services; Prometheus query client
@@ -160,7 +160,7 @@ Everything Kubernanny reports comes from a module. A module produces `issues` (w
 
 | Kind | Where | Runs when |
 |---|---|---|
-| Core check (`CoreCheck`) | `modules/core/`, `modules/kubernetes-support/`, `security/`, `vulnerabilities/` | switched on: `nodes`, `etcd`, `apiserver`, `kubernetes-support`, `pods` (workloads), `pdb`, `hpa`, `volumes`, `security`, `vulnerabilities` (off by default) |
+| Core check (`CoreCheck`) | `modules/core/`, `modules/kubernetes-support/`, `security/`, `vulnerabilities/` | switched on: `nodes`, `etcd`, `apiserver`, `kubernetes-support`, `pods` (workloads), `routes`, `pdb`, `hpa`, `volumes`, `security`, `vulnerabilities` (off by default) |
 | Integration (`Integration`) | `modules/integrations/<id>.ts` | its component was detected, and it is switched on |
 | Workload health | `status/run-modules.ts` | for every detected component without an integration |
 

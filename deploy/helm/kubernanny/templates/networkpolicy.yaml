@@ -59,6 +59,11 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }}
+    # The ingress controller: which certificate it serves for each TLS host (module routes).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressControllerNamespace }}
     {{- if .Values.networkPolicy.egress.internetHttps }}
     # Notifications (ntfy, Discord, Slack, Gotify, webhooks).
     - ports:

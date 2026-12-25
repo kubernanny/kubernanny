@@ -235,6 +235,33 @@ subjects:
     name: kubernanny
     namespace: kubernanny
 ---
+# Whether the scheduler and the controller manager are alive: the two Leases
+# they renew, by name and only to read. Nothing else in kube-system.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubernanny-control-plane
+  namespace: kube-system
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [kube-scheduler, kube-controller-manager]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubernanny-control-plane
+  namespace: kube-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kubernanny-control-plane
+subjects:
+  - kind: ServiceAccount
+    name: kubernanny
+    namespace: kubernanny
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

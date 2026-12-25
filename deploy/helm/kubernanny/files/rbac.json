@@ -229,6 +229,18 @@
         ]
       }
     ],
+    "routes": [
+      {
+        "group": "cert-manager.io",
+        "resources": [
+          "certificates"
+        ],
+        "verbs": [
+          "get",
+          "list"
+        ]
+      }
+    ],
     "system-upgrade-controller": [
       {
         "group": "upgrade.cattle.io",
@@ -751,6 +763,7 @@
     "reloader",
     "renovate",
     "rook-ceph",
+    "routes",
     "sealed-secrets",
     "security",
     "standard-alerts",

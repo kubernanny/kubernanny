@@ -59,7 +59,8 @@ export function evaluateCertificates(certs: Certificate[], now: Date, opts: Cert
     const ready = condition(cert.status?.conditions, 'Ready');
     if (ready && ready.status !== 'True') {
       const issuing = condition(cert.status?.conditions, 'Issuing');
-      const message = [ready.message, issuing?.status === 'True' ? issuing.message : undefined]
+      // cert-manager often says the same in both.
+      const message = [...new Set([ready.message, issuing?.status === 'True' ? issuing.message : undefined])]
         .filter(Boolean)
         .join(' ');
       issues.push({

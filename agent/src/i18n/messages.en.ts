@@ -89,14 +89,72 @@ export const en = {
     'Without a fresh snapshot, losing etcd loses everything since the last one: every resource created or changed since then.',
 
   'module.apiserver.name': 'API server',
-  'module.apiserver.description': 'Reachability and certificate of the API server.',
+  'module.apiserver.description':
+    'The certificate of the API server, scheduler and controller manager, APIs of other components and namespaces that hang while being deleted.',
   'apiserver.cert.expired': "The API server's certificate has expired",
   'apiserver.cert.expiring': (p) => `The API server's certificate expires in ${p.age}`,
   'apiserver.cert.cause':
     'After that nothing reaches the API server any more: kubectl, controllers, kubelets. RKE2 and k3s renew it on restart when it expires within 90 days (rke2 certificate rotate).',
+  'apiserver.stat.controlPlane': 'Scheduler and controllers',
   'apiserver.stat.certValidUntil': 'Certificate valid until',
   'apiserver.summary.cert': (p) => `Certificate valid for another ${p.age}`,
   'apiserver.summary.reachable': 'Reachable',
+
+  // ---------- control plane, addresses, silent failures ----------
+  'pods.restarts.title': (p) => `${p.workload}: ${p.n} restarts in ${p.age}`,
+  'pods.restarts.cause': (p) =>
+    `Container ${p.container} runs for a while each time and then dies, last ${p.ago} ago (${p.reason}, code ${p.exitCode}).${p.reason === 'OOMKilled' ? ' It needs more memory than its limit allows, or leaks it.' : ' The log of the last run shows why.'}`,
+  'workloads.notCreated': (p) => `Kubernetes may not create the pods: ${p.message}`,
+  'workloads.notScheduled': (p) => `No node takes the pod: ${p.message}`,
+  'workloads.podWaits': (p) => `${p.pod}: ${p.message}`,
+  'workloads.nodeNotReady': (p) => `${p.pod} is on node ${p.node}, which is not ready.`,
+  'workloads.initRuns': (p) =>
+    `Init container ${p.container} has been running for ${p.age}; the real containers start only after it.`,
+  'workloads.dns.title': 'The cluster DNS is not running',
+  'workloads.dns.cause': (p) =>
+    `There is not a single pod behind ${p.service}. No pod can resolve names any more, neither in the cluster nor on the internet. Check whether CoreDNS was scaled to 0 or deleted.`,
+  'jobs.blocked.title': (p) => `CronJob ${p.cron}: a run has been hanging for ${p.age}`,
+  'jobs.blocked.cause': (p) =>
+    `${p.job} does not finish. With concurrencyPolicy: Forbid every later run is skipped meanwhile. activeDeadlineSeconds in the Job ends such a run by itself in future.`,
+  'jobs.piling.title': (p) => `CronJob ${p.cron}: ${p.n} runs at the same time`,
+  'jobs.piling.cause': (p) =>
+    `The runs do not finish and pile up, the oldest (${p.job}) for ${p.age}. concurrencyPolicy: Forbid stops the pile, activeDeadlineSeconds ends runs that hang.`,
+  'jobs.late.title': (p) => `CronJob ${p.cron} no longer starts`,
+  'jobs.late.cause': (p) =>
+    `The last run began ${p.age} ago; by its schedule (${p.schedule}) a new one should have started long since. Usually the kube-controller-manager is down, or the CronJob may not create Jobs (quota, webhook).`,
+  'jobs.late.never': (p) =>
+    `Created ${p.age} ago and never run, although its schedule (${p.schedule}) called for a run. Usually the kube-controller-manager is down, or the CronJob may not create Jobs (quota, webhook).`,
+  'controlPlane.stopped.title': (p) => `${p.name} has been silent for ${p.age}`,
+  'controlPlane.scheduler.cause':
+    'New pods get no node and stay Pending, also the replacement of failed or evicted ones. What runs already keeps running. Check the kube-scheduler pod on the control plane nodes (on k3s the k3s service).',
+  'controlPlane.controllerManager.cause':
+    'The cluster no longer heals itself: failed pods are not replaced, rollouts and CronJobs stand still, and a node that fails goes unnoticed. Other checks may show outdated states meanwhile. Check the kube-controller-manager pod on the control plane nodes (on k3s the k3s service).',
+  'apiserver.api.title': (p) => `API ${p.api} does not answer`,
+  'apiserver.api.cause': (p) =>
+    `Another component serves this API and cannot be reached. Meanwhile namespaces cannot be deleted and kubectl gets slow. If it was uninstalled, remove what is left: kubectl delete apiservice ${p.api}`,
+  'namespaces.terminating.title': (p) => `Namespace ${p.namespace} has been deleting for ${p.age}`,
+  'namespaces.terminating.cause': (p) =>
+    `The deletion hangs. ${p.message ?? 'Kubernetes gives no reason.'} Usually the controller that has to remove a finalizer is gone, because it was uninstalled first.`,
+  'module.routes.name': 'Addresses',
+  'module.routes.description':
+    'Whether every address (Ingress, HTTPRoute, IngressRoute) has something behind it, and how long its certificates are valid.',
+  'routes.title': (p) => `${p.route} leads nowhere`,
+  'routes.noService': (p) => `The Service ${p.service} the address forwards to does not exist. Visitors get an error.`,
+  'routes.noPort': (p) => `The Service ${p.service} has no port ${p.port} (it has: ${p.ports}). Visitors get an error.`,
+  'routes.noPods': (p) =>
+    `The Service ${p.service} finds no pods: no workload in the namespace carries the labels of its selector (${p.selector}).`,
+  'routes.certificate.expired': (p) =>
+    `Expired ${p.age} ago, browsers warn about the site. The certificate is in Secret ${p.secret}.`,
+  'routes.certificate.expiring': (p) =>
+    `This is what the ingress controller serves; no renewal has arrived. The certificate is in Secret ${p.secret}.`,
+  'routes.stat.routes': 'Addresses',
+  'routes.stat.certificates': 'Certificates checked',
+  'routes.summary.ok': (p) => `${n1(p.n, 'target', 'targets')} in place`,
+  'routes.summary.problems': (p) => `${n1(p.n, 'problem', 'problems')} with addresses`,
+  'volumes.pending.noClass': (p) =>
+    `This cluster has no StorageClass ${p.storageClass}, so nothing creates the volume.`,
+  'explain.routes':
+    'Compares every Ingress, HTTPRoute and IngressRoute with the Services and pods: the Service or its port is missing, or no workload matches the selector. Workloads scaled to 0 on purpose do not count. For TLS hosts also the certificate the ingress controller serves inside the cluster; where that is not possible the host stays unchecked.',
 
   'module.pods.name': 'Workloads',
   'module.pods.description': 'Crashing containers, stuck rollouts, failed jobs.',
@@ -816,11 +874,11 @@ export const en = {
   'explain.etcd':
     'Checks the etcd pods in kube-system: a member down is a warning, lost quorum is critical. On RKE2 and k3s also the etcd snapshots: none, failed, or older than 26 h.',
   'explain.apiserver':
-    'Reads the certificate the API server presents on connect. Expiring within 30 days is a warning, within 7 days critical. RKE2 and k3s renew it on restart.',
+    'Reads the certificate the API server presents on connect. Expiring within 30 days is a warning, within 7 days critical. The scheduler and the controller manager each renew a lease in kube-system every few seconds; when that stops for 5 minutes and nothing gets done either, it is critical. Also APIs of other components that do not answer for 5 minutes, and namespaces being deleted for more than 15.',
   'explain.kubernetesSupport':
     'Compares your Kubernetes minor version with a built-in table of end-of-support dates from kubernetes.io. A warning from 60 days before the end. With Prometheus also deprecated APIs still in use that the next upgrade removes.',
   'explain.pods':
-    'From the pods and workloads in the Kubernetes API, no Prometheus needed: containers in CrashLoopBackOff or with an image error (critical), pods Pending for more than 10 minutes, workloads without a ready replica, failed Jobs. A crash loop counts until the container keeps running, and new pods get 5 minutes to start. Several pods of one workload are one issue.',
+    'From the pods and workloads in the Kubernetes API, no Prometheus needed: containers in CrashLoopBackOff or with an image error (critical), pods Pending for more than 10 minutes, workloads without a ready replica, Jobs that failed, hang or do not start, containers that restart again and again. A crash loop counts until the container keeps running, and new pods get 5 minutes to start. Several pods of one workload are one issue.',
   'explain.pdb':
     'A PodDisruptionBudget that allows zero disruptions while all its pods are healthy: a drain (kured, an upgrade) cannot evict the pod and waits.',
   'explain.hpa':

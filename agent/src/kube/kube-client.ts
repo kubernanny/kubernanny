@@ -76,6 +76,29 @@ export class KubeClient {
     });
   }
 
+  /**
+   * API groups served by another component (an APIService) that does not
+   * answer, from the aggregated discovery every account may read. Null when the
+   * API server is too old for it (before 1.26).
+   */
+  async staleApis(): Promise<{ group: string; version: string }[] | null> {
+    const as = (v: string) => `application/json;g=apidiscovery.k8s.io;v=${v};as=APIGroupDiscoveryList`;
+    const res = await this.request('/apis', { headers: { accept: `${as('v2')},${as('v2beta1')},application/json` } });
+    await this.assertOk(res, '/apis');
+    const body = (await this.json(res)) as {
+      kind?: string;
+      items?: { metadata?: { name?: string }; versions?: { version?: string; freshness?: string }[] }[];
+    } | null;
+    if (body?.kind !== 'APIGroupDiscoveryList') {
+      return null;
+    }
+    return (body.items ?? []).flatMap((g) =>
+      (g.versions ?? [])
+        .filter((v) => v.freshness === 'Stale')
+        .map((v) => ({ group: g.metadata?.name ?? '', version: v.version ?? '' })),
+    );
+  }
+
   /** Items of a list, or null when the resource type does not exist (CRD not installed). */
   async list<T>(path: string): Promise<T[] | null> {
     const res = await this.request(path);

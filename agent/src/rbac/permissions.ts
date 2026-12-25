@@ -263,6 +263,16 @@ export const NAMESPACE_ROLE: readonly {
   },
 ];
 
+/** The Role in kube-system (chart: unless `checks.disabled` names `apiserver`), checked like NAMESPACE_ROLE. */
+export const CONTROL_PLANE_ROLE = {
+  group: 'coordination.k8s.io',
+  resources: ['leases'],
+  names: ['kube-scheduler', 'kube-controller-manager'],
+  verbs: ['get'],
+  holds:
+    'when the scheduler and the controller manager last renewed their Lease: whether they are alive. Without this Role the agent does not judge them',
+} as const;
+
 /**
  * What the agent never holds, in any switch combination. Each entry is a
  * predicate over one RBAC rule; the spec renders the chart with everything on

@@ -57,6 +57,14 @@ function expansion(inv: Inventory, pvc: Pvc): { actions: IssueAction[]; cnpg?: s
   };
 }
 
+/** The claim names a StorageClass the cluster does not have (an empty name asks for an existing volume). */
+function missingStorageClass(inv: Inventory, pvc: Pvc): boolean {
+  const name = pvc.spec?.storageClassName;
+  return (
+    Boolean(name) && !inv.stale.includes('storageClasses') && !inv.storageClasses.some((s) => s.metadata.name === name)
+  );
+}
+
 export function evaluateVolumes(
   inv: Inventory,
   usage: Map<string, { used: number; capacity: number }> | undefined,
@@ -82,7 +90,9 @@ export function evaluateVolumes(
         check: 'longhorn',
         severity: 'warning',
         title: t('volumes.pending.title', { pvc: key, age: ageText(inv.at.getTime() - created) }),
-        cause: t('volumes.pending.cause', { storageClass: pvc.spec?.storageClassName }),
+        cause: missingStorageClass(inv, pvc)
+          ? t('volumes.pending.noClass', { storageClass: pvc.spec!.storageClassName! })
+          : t('volumes.pending.cause', { storageClass: pvc.spec?.storageClassName }),
         actions: [],
       });
     }

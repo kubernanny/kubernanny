@@ -155,3 +155,36 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "kubernanny.name" . }}
     namespace: {{ .Release.Namespace }}
+{{- if not (has "apiserver" $disabledModules) }}
+---
+# Whether the scheduler and the controller manager are alive: the two Leases
+# they renew, by name and only to read. Nothing else in kube-system.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-{{ include "kubernanny.name" . }}-control-plane
+  namespace: kube-system
+  labels:
+    {{- include "kubernanny.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [kube-scheduler, kube-controller-manager]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-{{ include "kubernanny.name" . }}-control-plane
+  namespace: kube-system
+  labels:
+    {{- include "kubernanny.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-{{ include "kubernanny.name" . }}-control-plane
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kubernanny.name" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

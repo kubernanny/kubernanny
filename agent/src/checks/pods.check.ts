@@ -74,7 +74,8 @@ function betweenCrashes(cs: ContainerStatus, now: Date): boolean {
 }
 
 interface Owner {
-  kind: WorkloadKind | 'Pod';
+  /** CronJob and Job only from `podRunner`. */
+  kind: WorkloadKind | 'Pod' | 'CronJob' | 'Job';
   name: string;
 }
 
@@ -91,6 +92,24 @@ export function podOwner(pod: Pod): Owner {
     return { kind: ref.kind, name: ref.name };
   }
   return { kind: 'Pod', name: pod.metadata.name };
+}
+
+/**
+ * Like `podOwner`, and a Job's pod belongs to its CronJob, else to the Job:
+ * every run makes a new pod, and an issue per pod would open anew with every run.
+ */
+function podRunner(pod: Pod, jobs: OwnedJob[]): Owner {
+  const ref = pod.metadata.ownerReferences?.[0];
+  if (ref?.kind !== 'Job') {
+    return podOwner(pod);
+  }
+  const job = jobs.find((j) => j.metadata.name === ref.name && j.metadata.namespace === pod.metadata.namespace);
+  const cron = job?.metadata.ownerReferences?.find((o) => o.kind === 'CronJob');
+  return cron ? { kind: 'CronJob', name: cron.name } : { kind: 'Job', name: ref.name };
+}
+
+interface OwnedJob {
+  metadata: ObjectMeta;
 }
 
 interface Finding {
@@ -223,14 +242,19 @@ export function pendingOnly(pods: Pod[], now: Date): Map<string, Text> {
 }
 
 /** One issue per broken workload, not per pod: three crashing replicas are one problem. `changed`: per pod, a ConfigMap of its environment changed after its last start. */
-export function evaluatePods(pods: Pod[], now: Date, changed = new Map<string, string>()): Issue[] {
+export function evaluatePods(
+  pods: Pod[],
+  now: Date,
+  changed = new Map<string, string>(),
+  jobs: OwnedJob[] = [],
+): Issue[] {
   const byOwner = new Map<string, { owner: Owner; namespace: string; findings: Finding[] }>();
   for (const pod of pods) {
     const finding = findProblem(pod, now);
     if (!finding) {
       continue;
     }
-    const owner = podOwner(pod);
+    const owner = podRunner(pod, jobs);
     const namespace = pod.metadata.namespace ?? 'default';
     const key = `${namespace}/${owner.kind}/${owner.name}`;
     const entry = byOwner.get(key) ?? { owner, namespace, findings: [] };
@@ -252,7 +276,8 @@ export function evaluatePods(pods: Pod[], now: Date, changed = new Map<string, s
       previous: first.previous,
     };
     const actions: IssueAction[] = [];
-    if (owner.kind !== 'Pod' && !first.oom) {
+    const run = owner.kind === 'CronJob' || owner.kind === 'Job';
+    if (owner.kind !== 'Pod' && owner.kind !== 'CronJob' && owner.kind !== 'Job' && !first.oom) {
       const restart: IssueAction = { type: 'restart', kind: owner.kind, namespace, name: owner.name };
       if (configMap) {
         // The cause is known and gone: the restart is the fix, the logs come second.
@@ -269,7 +294,8 @@ export function evaluatePods(pods: Pod[], now: Date, changed = new Map<string, s
     return {
       id: `pods/${key}`,
       check: 'pods' as const,
-      severity: first.reason === 'Pending' ? ('warning' as const) : ('critical' as const),
+      // A run that does not start is what a failed run is: a warning.
+      severity: first.reason === 'Pending' || run ? ('warning' as const) : ('critical' as const),
       title: t(first.oom ? 'pods.oom.title' : 'pods.title', {
         workload: `${namespace}/${owner.name}`,
         reason: first.reason,
@@ -279,6 +305,60 @@ export function evaluatePods(pods: Pod[], now: Date, changed = new Map<string, s
       actions,
     };
   });
+}
+
+/** From this many restarts on, and on average at least one per RESTART_EVERY_MS of the pod's life. */
+const MIN_RESTARTS = 3;
+const RESTART_EVERY_MS = 6 * 3_600_000;
+
+/**
+ * Containers that keep dying, but run too long in between for a crash loop: a
+ * memory leak, a liveness probe that fails now and then. Every restart looks
+ * like a recovery, so nothing else reports them. Judged by the average over the
+ * pod's life, since Kubernetes only keeps the last end; a run that ended with
+ * the node (reason `Unknown`, exit code 255) is not the container's fault.
+ */
+export function evaluateRestarts(pods: Pod[], now: Date): Issue[] {
+  const byOwner = new Map<string, Issue>();
+  for (const pod of pods) {
+    const age = now.getTime() - Date.parse(pod.metadata.creationTimestamp ?? '');
+    if (!(age > 0) || pod.metadata.deletionTimestamp || findProblem(pod, now)) {
+      continue;
+    }
+    for (const cs of pod.status?.containerStatuses ?? []) {
+      const end = cs.lastState?.terminated;
+      const ago = now.getTime() - Date.parse(end?.finishedAt ?? '');
+      if (
+        cs.restartCount < MIN_RESTARTS ||
+        age / cs.restartCount > RESTART_EVERY_MS ||
+        !(ago <= RESTART_EVERY_MS) ||
+        !end?.exitCode ||
+        end.exitCode === 255 ||
+        end.reason === 'Unknown'
+      ) {
+        continue;
+      }
+      const owner = podOwner(pod);
+      const ns = pod.metadata.namespace ?? 'default';
+      const id = `pods/${ns}/${owner.kind}/${owner.name}/restarts`;
+      if (!byOwner.has(id)) {
+        byOwner.set(id, {
+          id,
+          check: 'pods',
+          severity: 'warning',
+          title: t('pods.restarts.title', { workload: `${ns}/${owner.name}`, n: cs.restartCount, age: ageText(age) }),
+          cause: t('pods.restarts.cause', {
+            container: cs.name,
+            ago: ageText(ago),
+            reason: end.reason ?? 'Error',
+            exitCode: end.exitCode,
+          }),
+          actions: [{ type: 'logs', namespace: ns, pod: pod.metadata.name, container: cs.name, previous: true }],
+        });
+      }
+    }
+  }
+  return [...byOwner.values()];
 }
 
 /** How long a pod may hang in Terminating on a lost node before force-deleting it is offered. */

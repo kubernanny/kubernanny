@@ -175,7 +175,8 @@ export const SWITCHES: readonly HardSwitch[] = [
     value: 'networkPolicy.egress.enabled',
     set: 'networkPolicy.egress.enabled: true',
     hard: true,
-    outbound: 'everything except DNS, the API server, the monitoring namespace and the HTTPS rules below',
+    outbound:
+      'everything except DNS, the API server, the monitoring and ingress controller namespaces and the HTTPS rules below',
   },
   {
     value: 'networkPolicy.egress.internetHttps',

@@ -7,7 +7,14 @@ import { parse, parseAllDocuments } from 'yaml';
 import { render } from './i18n/text';
 import { CORE_CHECKS } from './modules/core';
 import { INTEGRATIONS } from './modules/integrations';
-import { INVENTORY_READS, NAMESPACE_ROLE, NEVER, RbacRule, WRITE_EFFECTS } from './rbac/permissions';
+import {
+  CONTROL_PLANE_ROLE,
+  INVENTORY_READS,
+  NAMESPACE_ROLE,
+  NEVER,
+  RbacRule,
+  WRITE_EFFECTS,
+} from './rbac/permissions';
 import { fillSections, permissionSections } from './rbac/permissions-doc';
 import { rbacExport } from './rbac/rules';
 import { SWITCHES } from './rbac/switches';
@@ -139,6 +146,15 @@ describe('docs/PERMISSIONS.md', () => {
       rules.map((r) => `${flat([r]).join(',')}|${(r.resourceNames ?? []).join(',')}`).sort();
     expect(key(installRoles().find((r) => r.kind === 'Role')!.rules)).toEqual(key(documented));
     expect(key(chartRules().find((r) => r.kind === 'Role')!.rules)).toEqual(key(documented));
+  });
+
+  it('describes exactly the Role in kube-system', () => {
+    const { group, resources, verbs, names } = CONTROL_PLANE_ROLE;
+    const documented = [{ apiGroups: [group], resources, verbs, resourceNames: names }];
+    for (const roles of [installRoles(), templateRoles()]) {
+      const [, ...others] = roles.filter((r) => r.kind === 'Role');
+      expect(others.map((r) => r.rules)).toEqual([documented]);
+    }
   });
 
   it('never grants what the page says it never has, with every module and action switched on', () => {

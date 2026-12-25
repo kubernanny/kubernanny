@@ -63,7 +63,15 @@ Stats: members ready, WAL fsync p99 (warning tone over 10 ms), leader changes in
 |---|---|---|
 | `apiserver/certificate` | warning within 30 days, critical within 7 days or expired | expiry of the certificate the API server presents (read with a TLS handshake) |
 
-RKE2 and k3s renew their certificates on restart when they expire within 90 days; a warning here means the servers have not been restarted for a long time. Stats: Kubernetes version, certificate end date.
+RKE2 and k3s renew their certificates on restart when they expire within 90 days; a warning here means the servers have not been restarted for a long time. Stats: Kubernetes version, certificate end date, scheduler and controllers alive.
+
+| Issue id | Severity | When |
+|---|---|---|
+| `apiserver/kube-scheduler`, `apiserver/kube-controller-manager` | critical | its Lease in `kube-system` has not been renewed for 5 minutes, and no pod shows it at work since (one placed on a node, one created by a controller). Then nothing new starts and nothing is replaced, while everything that runs keeps running and every other check stays quiet |
+| `apiserver/api/<version>.<group>` | warning | an API another component serves (an `APIService`) has not answered for 5 minutes, from the aggregated discovery (Kubernetes 1.26 and later). It blocks the deletion of namespaces. `metrics.k8s.io` is the metrics-server module's |
+| `namespaces/<ns>/terminating` | warning | a namespace has been deleting for more than 15 minutes; the cause is Kubernetes' own condition (which finalizer, how many objects) |
+
+A Lease that is missing (a managed control plane, k3s without leader election) or may not be read (an `install.yaml` from before the Role in `kube-system`) is not judged. One that was already older than a day when the agent first saw it is a leftover and not judged either.
 
 ### Workloads (`pods`)
 
@@ -77,10 +85,15 @@ RKE2 and k3s renew their certificates on restart when they expire within 90 days
 | `workloads/<ns>/<Kind>/<name>` | critical | no replica ready, not explained by a pod issue, workload older than 5 minutes. Not while the missing pods were created (or told to stop) less than 5 minutes ago: that is a rollout, a restart or a scale-up | restart |
 | `workloads/<ns>/<Kind>/<name>` | warning | some replicas not ready (with the same 5 minutes for new pods), or `ProgressDeadlineExceeded` | restart |
 | `workloads/<ns>/StatefulSet/<name>/orphaned` | warning | a pod of a deleted StatefulSet (label `statefulset.kubernetes.io/pod-name`, no controller) that the StatefulSet of the same name does not take over because its selector does not match the pod's labels: after `--cascade=orphan` and a new selector. The new StatefulSet cannot create its own pod of that name meanwhile | none: delete the old pod by hand when the new one should take over |
+| `workloads/dns` | critical | not one pod behind the cluster's DNS Service (port 53 in `kube-system`): CoreDNS scaled to 0 or deleted | none |
+| `pods/<ns>/<Kind>/<name>/restarts` | warning | a container restarted at least 3 times, on average at least every 6 hours of the pod's life, the last time within 6 hours with an error, but runs too long in between for a crash loop (a memory leak, a liveness probe that fails now and then). A restart with its node (exit code 255) does not count | logs of the last run |
+| `jobs/<ns>/<cronjob>/late` | warning | a run has been going for more than an hour and twice the schedule's longest gap and, with `concurrencyPolicy: Forbid`, holds back every later one, or 3 and more unfinished runs pile up. Or no run was started for longer than that gap plus 15 minutes (75 from a gap of 12 hours on, for the clock change); not with `startingDeadlineSeconds`, which drops missed runs on purpose, nor when the run's pod cannot start (`pods/<ns>/CronJob/<name>` says why) | logs of the oldest run |
 | `jobs/<ns>/<cronjob>` | warning | the newest finished run of a CronJob failed | logs of its pod, run again (opt-in) |
 | `jobs/<ns>/<job>` | warning | a Job without CronJob failed within the last 24 h; hidden once a rerun of it exists (label `kubernanny.io/rerun-of`) | logs, run again (opt-in, only for a Job without any owner) |
 
-The owner of a pod is resolved through its ReplicaSet (`<deployment>-<pod-template-hash>`), StatefulSet or DaemonSet. Pods of finished Jobs (`Succeeded`) are ignored, and so are pods already being deleted.
+**Why a workload is not ready.** `workloads/…` names the reason Kubernetes gives, newest first: why the pods may not be created (`FailedCreate`: quota, missing ServiceAccount, admission webhook), else for the first pod that is not ready why no node takes it, that its node is not ready, the warning event of the last 30 minutes (`FailedMount`, `FailedAttachVolume`, `FailedCreatePodSandBox`, `Unhealthy`) or the init container that does not end.
+
+The owner of a pod is resolved through its ReplicaSet (`<deployment>-<pod-template-hash>`), StatefulSet or DaemonSet. A Job's pod that cannot start belongs to its CronJob (`pods/<ns>/CronJob/<name>`), else to the Job, and is a warning, so a CronJob with a wrong image is one issue and not a new one per run. Pods of finished Jobs (`Succeeded`) are ignored, and so are pods already being deleted.
 
 **Which restart is offered on a crash loop.** A restart replaces the pods; it helps when the cause is gone, not before. So:
 
@@ -93,8 +106,19 @@ The owner of a pod is resolved through its ReplicaSet (`<deployment>-<pod-templa
 | Issue id | Severity | When |
 |---|---|---|
 | `volumes/<ns>/<pvc>` | critical | phase `Lost` |
-| `volumes/<ns>/<pvc>` | warning | phase `Pending` for more than 5 minutes (StorageClass named; `WaitForFirstConsumer` explained) |
+| `volumes/<ns>/<pvc>` | warning | phase `Pending` for more than 5 minutes (StorageClass named, and whether it exists; `WaitForFirstConsumer` explained) |
 | `volumes/<ns>/<pvc>/full` | warning ≥ 85 %, critical ≥ 95 % | `kubelet_volume_stats_used_bytes / capacity` from Prometheus. Offers **grow** (opt-in `pvc-expand`) by a quarter, rounded up to whole Gi, when the claim is Bound and its StorageClass has `allowVolumeExpansion`. A CloudNativePG volume gets no offer: the cause says to raise the Cluster's `storage.size`. For a claim made from a StatefulSet's volumeClaimTemplates the confirmation says that the template keeps the old size. |
+
+### Addresses (`routes`)
+
+| Issue id | Severity | When |
+|---|---|---|
+| `routes/<ns>/<Kind>/<name>/<service>` | warning | an Ingress, HTTPRoute or IngressRoute older than 10 minutes forwards to a Service that does not exist or lacks the port, or whose selector matches no pod and no workload in its namespace. A workload scaled to 0 is on purpose and not reported. Left out: cert-manager's solver Ingresses, `ExternalName` Services, Services without a selector, backends that are no Service |
+| `routes/certificate/<host>` | warning under 14 days, critical under 3 or expired *(config: `CERT_WARN_DAYS`, `CERT_CRITICAL_DAYS`)* | the certificate the ingress controller serves for a TLS host of an Ingress; one that lives for a short time only counts in its last 15 % |
+
+The certificate is read with a TLS handshake inside the cluster, never over the internet: at the ClusterIP of the LoadBalancer Service whose address the Ingress carries, or at a node's address when the controller listens there. So it also covers certificates copied into a Secret by hand, and needs no access to Secrets. Hosts it cannot ask (no address in the Ingress status, a NetworkPolicy in between) show as a difference in *Certificates checked* and raise nothing. An expiring certificate that a cert-manager `Certificate` describes is the cert-manager module's; when that one is renewed and the old copy is still served, it stays here. At most 100 hosts, a certificate with more than 30 days left every 30 minutes.
+
+Stats: addresses, certificates checked.
 
 ### Disruption budgets (`pdb`)
 
@@ -507,4 +531,4 @@ An image prefix matches only at a boundary: `ghcr.io/acme/api` matches `ghcr.io/
 
 ## Not checked (yet)
 
-Controller-manager and scheduler health beyond what the workloads show, ingress reachability from outside (use the Blackbox Exporter, Kubernanny reports its alerts), node-level hardware (SMART), vulnerabilities of components without an OSV mapping and of your own images without Trivy Operator (the `vulnerabilities` module only knows the versions of Kubernetes and 13 recognised components; with Trivy Operator in the cluster every image is covered). See [ROADMAP.md](ROADMAP.md).
+Admission webhooks whose backend is gone, as long as they refuse nothing (once they do, the workload's issue quotes them; reading the webhook configurations would need another permission), scheduler and controller manager where they keep no Lease in `kube-system`, ingress reachability from outside (use the Blackbox Exporter, Kubernanny reports its alerts), node-level hardware (SMART), vulnerabilities of components without an OSV mapping and of your own images without Trivy Operator (the `vulnerabilities` module only knows the versions of Kubernetes and 13 recognised components; with Trivy Operator in the cluster every image is covered). See [ROADMAP.md](ROADMAP.md).

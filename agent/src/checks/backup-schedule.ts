@@ -85,6 +85,39 @@ export function scheduleGapDays(expr: string, now: Date): number | null {
 }
 
 /**
+ * The longest time between two runs of a cron schedule, in ms: the days of
+ * `scheduleGapDays`, and within a day the widest gap between its times. Null
+ * when it cannot be read.
+ */
+export function scheduleGapMs(expr: string, now: Date): number | null {
+  const text = expr.trim().replace(/^(CRON_)?TZ=\S+\s+/, '');
+  if (text === '@hourly') {
+    return 3_600_000;
+  }
+  if (text.startsWith('@every')) {
+    const ms = [...text.matchAll(/(\d+(?:\.\d+)?)(h|m|s)/g)].reduce(
+      (sum, [, n, unit]) => sum + Number(n) * (unit === 'h' ? 3_600_000 : unit === 'm' ? 60_000 : 1000),
+      0,
+    );
+    return ms || null;
+  }
+  const days = scheduleGapDays(text, now);
+  if (days === null || text.startsWith('@')) {
+    return days === null ? null : days * DAY_MS;
+  }
+  const [minuteField, hourField] = text.split(/\s+/).slice(-5) as [string, string];
+  const minutes = values(minuteField, 0, 59);
+  const hours = values(hourField, 0, 23);
+  if (!minutes || !hours) {
+    return null;
+  }
+  const times = [...hours].flatMap((h) => [...minutes].map((m) => h * 60 + m)).sort((a, b) => a - b);
+  // From the last run of one day to the first of the next that has any, and between two on the same day.
+  const overnight = days * 1440 - times.at(-1)! + times[0]!;
+  return times.reduce((gap, at, i) => (i ? Math.max(gap, at - times[i - 1]!) : gap), overnight) * 60_000;
+}
+
+/**
  * How old the last backup may be with these schedules: the configured limit
  * is meant for a daily one (26 h: a day plus slack), a rarer schedule gets its
  * own interval plus the same slack. Several schedules: the most frequent one
