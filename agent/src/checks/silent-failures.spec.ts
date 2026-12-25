@@ -143,6 +143,12 @@ describe('CronJobs', () => {
     expect(titles(cron({ schedule: '0 3 * * *', concurrencyPolicy: 'Forbid' }, 720), [run('c-1', 720)])).toEqual([]);
   });
 
+  it('judges nothing while the Jobs could not be read', () => {
+    const c = cron({ schedule: '*/5 * * * *', concurrencyPolicy: 'Forbid' }, 90);
+    expect(evaluateCronJobs(inv({ cronjobs: [c] }))).toHaveLength(1);
+    expect(evaluateCronJobs(inv({ cronjobs: [c], stale: ['jobs'] }))).toEqual([]);
+  });
+
   it('leaves a run whose pod cannot start to the issue that says why', () => {
     const c = cron({ schedule: '*/5 * * * *', concurrencyPolicy: 'Forbid' }, 90);
     const pod: Pod = {
@@ -353,6 +359,13 @@ describe('addresses', () => {
       spec: { routes: [{ services: [{ name: 'api@internal', kind: 'TraefikService' }, { name: 'api@internal' }] }] },
     };
     expect(causes({ ingressRoutes: [dashboard] })).toEqual([]);
+  });
+
+  it('are not judged while the Services or workloads could not be read', () => {
+    expect(causes({ ingresses: [ingress('gone')], stale: ['services'] })).toEqual([]);
+    expect(causes({ ingresses: [ingress('web')], services: [web], stale: ['deployments'] })).toEqual([]);
+    // One failed read later: the last list is kept, and the open issue with it.
+    expect(causes({ ingresses: [ingress('gone')], services: [web], stale: ['services'] })).toHaveLength(1);
   });
 
   const controller: Service = {
