@@ -38,6 +38,18 @@ Stats: nodes ready, cluster CPU and RAM %, cores, memory.
 
 chrony (the default on most distributions) disciplines the clock without the kernel's PLL and leaves `node_timex_offset_seconds` at exactly 0. A timex offset of exactly 0 therefore counts as "not reported", not as "0 ms off": without any offset the sheet shows how many clocks the kernel calls synchronised and the time daemon's own error estimate (`node_timex_estimated_error_seconds`) instead of a "largest offset". 0.5 s is half of etcd's 1 s peer clock-drift warning. Above 5 s the clock is not being corrected: new certificates are "not yet valid" and JWTs fail beyond the API server's one-minute leeway. Without Prometheus: no issue. Off: `checks.disabled: [node-clocks]`.
 
+### Operating system (`os-support`)
+
+Compares the operating system each node's kubelet reports with a built-in table of end-of-support dates (from endoflife.date, refreshed at every image build). Nothing leaves the cluster.
+
+| Situation | Severity |
+|---|---|
+| 90 days before the end of security updates or less | hint |
+| past the end | warning |
+| past the end, extended support still runs (Ubuntu Pro, Debian ELTS) | hint |
+
+One issue per release with its nodes, id `os-support/<distribution>-<release>`. Whether a node uses extended support does not show in the Kubernetes API, so that case never becomes a warning. Recognised: Ubuntu, Debian, Rocky Linux, AlmaLinux, CentOS, Fedora, openSUSE Leap. Systems that move on by themselves (Talos, Flatcar, Fedora CoreOS, Bottlerocket, openSUSE Tumbleweed), Raspbian and anything unknown are counted as "not judged" and never reported.
+
 ### etcd (`etcd`)
 
 Reads the static pods labelled `component=etcd` in `kube-system` (RKE2, kubeadm). Skipped for external etcd or kine (k3s with SQLite).

@@ -15,6 +15,7 @@ import { t, Text } from '../i18n/text';
 export const EXPLANATIONS: Record<string, { key: MessageKey; anchor: string }> = {
   nodes: { key: 'explain.nodes', anchor: 'nodes-nodes' },
   'node-clocks': { key: 'explain.nodeClocks', anchor: 'node-clocks-node-clocks' },
+  'os-support': { key: 'explain.osSupport', anchor: 'operating-system-os-support' },
   etcd: { key: 'explain.etcd', anchor: 'etcd-etcd' },
   apiserver: { key: 'explain.apiserver', anchor: 'api-server-apiserver' },
   'kubernetes-support': { key: 'explain.kubernetesSupport', anchor: 'kubernetes-version-kubernetes-support' },

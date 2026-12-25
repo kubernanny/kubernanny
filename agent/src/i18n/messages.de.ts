@@ -972,6 +972,8 @@ export const de = {
     'Liest den Zustand jedes Nodes aus der Kubernetes-API (Ready, Druck-Conditions, abgesperrt), RAM aus metrics-server und die Root-Platte über node-exporter in Prometheus. RAM ab 90 % Warnung, ab 97 % kritisch; Platte ab 85 % und 95 %. Ein abgesperrter Node, der neu startet (kured), ist nur eine Warnung.',
   'explain.nodeClocks':
     'Abweichung der Uhr jedes Nodes von seiner Zeitquelle, von node-exporter über Prometheus. Ab 0,5 s Warnung, ab 5 s kritisch; dazu eine Warnung, wenn der Kernel die Uhr seit 5 Minuten als nicht synchronisiert meldet.',
+  'explain.osSupport':
+    'Vergleicht das Betriebssystem jedes Nodes (wie es das Kubelet meldet) mit einer eingebauten Tabelle der Supportenden von endoflife.date. Nach dem Ende eine Warnung, in den 90 Tagen davor ein Hinweis. Bietet die Distribution danach noch verlängerten Support an (Ubuntu Pro, Debian ELTS), bleibt es ein Hinweis, denn ob ein Node ihn nutzt, ist von außen nicht zu sehen.',
   'explain.etcd':
     'Prüft die etcd-Pods in kube-system: fällt ein Mitglied aus, ist das eine Warnung, fehlt das Quorum, ist es kritisch. Auf RKE2 und k3s zusätzlich die etcd-Snapshots: keiner, fehlgeschlagen oder älter als 26 h.',
   'explain.apiserver':
@@ -1151,6 +1153,24 @@ export const de = {
     `Neuestes Backup vor ${p.age}, ${p.count} im Speicher`,
   'backupCheck.details.noCatalog': 'Katalog noch nicht gelesen',
   'backupCheck.details.freshness': (p: { age: string }) => `Neueste Daten vor ${p.age}`,
+  'module.osSupport.name': 'Betriebssystem',
+  'module.osSupport.description': 'Prüft, ob das Betriebssystem jedes Nodes noch Sicherheitsupdates bekommt.',
+  'osSupport.ended.title': (p: { os: string }) => `${p.os} bekommt keine Updates mehr`,
+  'osSupport.ending.title': (p: { os: string; age: string }) => `${p.os}: Support endet in ${p.age}`,
+  'osSupport.cause.ended': (p: { date: string }) =>
+    `Die Distribution schließt seit dem ${deDate(p.date)} keine Sicherheitslücken mehr.`,
+  'osSupport.cause.ending': (p: { date: string }) => `Sicherheitsupdates gibt es nur noch bis zum ${deDate(p.date)}.`,
+  'osSupport.cause.extended': (p: { date: string }) =>
+    `Verlängerten Support (Ubuntu Pro, Debian ELTS) gibt es bis zum ${deDate(p.date)}, er muss auf jedem Node eigens eingerichtet sein.`,
+  'osSupport.cause.nodes': (p: { nodes: string }) => `Betroffen: ${p.nodes}.`,
+  'osSupport.cause.upgrade': 'Aktualisiere die Nodes nacheinander oder setze sie mit einer neueren Version neu auf.',
+  'osSupport.date': (p: { date: string }) => deDate(p.date),
+  'osSupport.stat.mixed': (p: { n: number }) => `${p.n} verschiedene`,
+  'osSupport.stat.os': 'Betriebssystem',
+  'osSupport.stat.eol': 'Updates bis',
+  'osSupport.stat.unknown': 'Nicht beurteilt',
+  'osSupport.summary.ok': (p: { date: string }) => `Updates bis ${deDate(p.date)}`,
+  'osSupport.summary.unknown': 'Keine bekannte Version',
   'module.nodeClocks.name': 'Uhren der Nodes',
   'module.nodeClocks.description':
     'Prüft, wie weit die Uhr jedes Nodes von der Zeitquelle abweicht (node-exporter über Prometheus).',

@@ -2,6 +2,7 @@ import { BackupCheckModule } from '../../backup-check/backup-check.check';
 import { ImageUpdatesCheck } from '../image-updates/image-updates.check';
 import { KubernetesSupportCheck } from '../kubernetes-support/kubernetes-support.check';
 import { CoreCheck } from '../module';
+import { OsSupportCheck } from '../os-support/os-support.check';
 import { SecurityCheck } from '../security/security.check';
 import { VulnerabilitiesCheck } from '../vulnerabilities/vulnerabilities.check';
 import { ApiServerCheck } from './api-server';
@@ -28,6 +29,7 @@ export { evaluateJobs, evaluateWorkloads } from './workloads';
 export const CORE_CHECKS: readonly CoreCheck[] = [
   new NodesCheck(),
   new NodeClocksCheck(),
+  new OsSupportCheck(),
   new EtcdCheck(),
   new ApiServerCheck(),
   new KubernetesSupportCheck(),

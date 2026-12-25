@@ -79,6 +79,7 @@ A module's reads are granted only while the module is not in `checks.disabled`. 
 |---|---|---|---|---|---|---|
 | `nodes` | Nodes | yes | nothing of its own (the inventory) | `uncordon` |  | `checks.disabled: [nodes]`: not run; removes the permissions of `uncordon`, its issues |
 | `node-clocks` | Node clocks | yes | nothing of its own (the inventory) |  |  | `checks.disabled: [node-clocks]`: not run; removes its issues |
+| `os-support` | Operating system | yes | nothing of its own (the inventory) |  |  | `checks.disabled: [os-support]`: not run; removes its issues |
 | `etcd` | etcd | yes | get, list `k3s.cattle.io/etcdsnapshotfiles`: age of the newest etcd snapshot (k3s, RKE2) | `logs` |  | `checks.disabled: [etcd]`: not run; removes its RBAC rules, its issues |
 | `apiserver` | API server | yes | nothing of its own (the inventory) |  |  | `checks.disabled: [apiserver]`: not run; removes its issues |
 | `kubernetes-support` | Kubernetes version | yes | nothing of its own (the inventory) |  |  | `checks.disabled: [kubernetes-support]`: not run; removes its issues |

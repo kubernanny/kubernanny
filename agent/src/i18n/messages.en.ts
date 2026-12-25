@@ -873,6 +873,8 @@ export const en = {
     "Reads each node's state from the Kubernetes API (Ready, pressure conditions, cordoned), memory from metrics-server and the root disk from node-exporter via Prometheus. Memory warns at 90 %, critical at 97 %; disk at 85 % and 95 %. A cordoned node that is rebooting (kured) is only a warning.",
   'explain.nodeClocks':
     "How far each node's clock is off its time source, from node-exporter via Prometheus. Warning above 0.5 s, critical above 5 s; also a warning when the kernel has reported the clock as not synchronised for 5 minutes.",
+  'explain.osSupport':
+    "Compares each node's operating system (as its kubelet reports it) with a built-in table of end-of-support dates from endoflife.date. A warning after the end, a hint in the 90 days before. Where the distribution offers extended support beyond it (Ubuntu Pro, Debian ELTS) it stays a hint, because nothing shows from the outside whether a node uses it.",
   'explain.etcd':
     'Checks the etcd pods in kube-system: a member down is a warning, lost quorum is critical. On RKE2 and k3s also the etcd snapshots: none, failed, or older than 26 h.',
   'explain.apiserver':
@@ -1039,6 +1041,23 @@ export const en = {
   'backupCheck.details.newest': (p) => `Newest backup ${p.age} ago, ${p.count} in the store`,
   'backupCheck.details.noCatalog': 'Catalog not read yet',
   'backupCheck.details.freshness': (p) => `Newest data ${p.age} ago`,
+  'module.osSupport.name': 'Operating system',
+  'module.osSupport.description': "Whether each node's operating system still gets security updates.",
+  'osSupport.ended.title': (p) => `${p.os} no longer gets updates`,
+  'osSupport.ending.title': (p) => `${p.os}: support ends in ${p.age}`,
+  'osSupport.cause.ended': (p) => `The distribution has fixed no security holes in it since ${p.date}.`,
+  'osSupport.cause.ending': (p) => `It gets security updates only until ${p.date}.`,
+  'osSupport.cause.extended': (p) =>
+    `Extended support (Ubuntu Pro, Debian ELTS) runs until ${p.date} and has to be set up on every node.`,
+  'osSupport.cause.nodes': (p) => `Affected: ${p.nodes}.`,
+  'osSupport.cause.upgrade': 'Upgrade the nodes one after the other, or set them up again with a newer release.',
+  'osSupport.date': (p) => p.date,
+  'osSupport.stat.mixed': (p) => `${p.n} different`,
+  'osSupport.stat.os': 'Operating system',
+  'osSupport.stat.eol': 'Updates until',
+  'osSupport.stat.unknown': 'Not judged',
+  'osSupport.summary.ok': (p) => `Updates until ${p.date}`,
+  'osSupport.summary.unknown': 'No known release',
   'module.nodeClocks.name': 'Node clocks',
   'module.nodeClocks.description':
     "Checks how far each node's clock is off its time source (node-exporter via Prometheus).",
