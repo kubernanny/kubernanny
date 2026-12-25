@@ -46,3 +46,5 @@ The chart's `kubeVersion` names the lowest one, and CI installs every change on 
 ## How it is tested
 
 CI installs a released version in a real cluster, pairs a device, switches a check and an action off, silences a problem, then updates to the current state, goes back and updates again. After each step the device, the agent's key, the switches, the silence and the history must still be there (`scripts/kubernetes-versions/run.sh` with `UPGRADE_FROM`).
+
+Every field the released app reads is held as well: `agent/drift/released-agent.model.ts` is that app's copy of the API, and the agent no longer compiles its check (`npm run typecheck`) once a field is renamed, retyped or gone, even when today's app was changed along with it.
