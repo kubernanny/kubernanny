@@ -66,7 +66,8 @@ What the tests guard beyond the logic itself:
 | `app/src/app/icons.spec.ts` | every icon the catalog names is registered |
 | `app/src/app/i18n/i18n.spec.ts` | the app's German and English dictionaries have the same keys and parameters |
 | CI step "RBAC follows the switches" | a module or action switched off in Helm loses its permissions |
-| CI job `kubernetes`, `scripts/kubernetes-versions/run.sh` | the chart installs and the agent works in a real cluster (k3s) on the lowest and a current Kubernetes version |
+| CI job `kubernetes`, `scripts/kubernetes-versions/run.sh` | the chart installs and the agent works in a real cluster (k3s) on the lowest and a current Kubernetes version; with `UPGRADE_FROM=<version>` also the update from that release and back ([STABILITY.md](STABILITY.md)) |
+| `agent/src/stability.spec.ts` | no Helm value, variable, module id, action type, route, error code or metric is gone, and new ones are on the list |
 | `scripts/admission-policy-test/run.sh` (by hand; Go, Helm, kubectl, network) | the admission policies compile in a real kube-apiserver with the real CRDs, and allow and deny exactly what `requests.sh` says, as the agent's ServiceAccount |
 
 ## Kubernetes versions

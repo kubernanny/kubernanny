@@ -147,6 +147,6 @@ helm upgrade kubernanny oci://ghcr.io/kubernanny/charts/kubernanny -n kubernanny
 helm uninstall kubernanny -n kubernanny && kubectl delete namespace kubernanny
 ```
 
-`--reset-then-reuse-values` (Helm 3.14+) keeps your values and takes the new defaults; with `--reuse-values` values that a release adds would be missing. With Argo CD or Flux: [GITOPS.md](GITOPS.md).
+`--reset-then-reuse-values` (Helm 3.14+) keeps your values and takes the new defaults; with `--reuse-values` values that a release adds would be missing. With Argo CD or Flux: [GITOPS.md](GITOPS.md). What an update never breaks, and going back with `helm rollback`: [STABILITY.md](STABILITY.md).
 
 Images and the chart are signed (Sigstore, keyless, by the release workflow) and carry an SBOM and build provenance; how to verify: [SECURITY.md](SECURITY.md#supply-chain).

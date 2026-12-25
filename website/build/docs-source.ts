@@ -47,6 +47,7 @@ export const NAV: { title: string; items: { file: string; label?: string }[] }[]
       { file: 'CONFIGURATION.md' },
       { file: 'GITOPS.md' },
       { file: 'RELAY.md', label: 'Remote access (relay)' },
+      { file: 'STABILITY.md', label: 'What stays stable' },
     ],
   },
   {
