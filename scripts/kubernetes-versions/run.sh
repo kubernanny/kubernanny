@@ -5,6 +5,10 @@
 #
 #   sudo scripts/kubernetes-versions/run.sh <k3s binary> [image.tar]
 #
+# With UPGRADE_FROM=0.6.0 (a released version) that one is installed first, a device paired and something
+# switched off and silenced; then comes the upgrade to this chart, and everything must still be there. After
+# that a `helm rollback` and the upgrade again. Needs node and the built protocol package (cd protocol && npm run build).
+#
 # image.tar: a `docker save` archive holding $IMAGE (repository:tag); without one, the image is pulled.
 # Needs root (k3s), helm, kubectl, jq. Starts its own k3s in a temporary directory and stops it again. k3s and
 # the kubelet share fixed paths on a host, so it refuses to start on a machine that already runs Kubernetes.
@@ -14,6 +18,8 @@ ARCHIVE=${2:-}
 IMAGE=${IMAGE:-}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PORT=${PORT:-16443}
+UPGRADE_FROM=${UPGRADE_FROM:-}
+RELEASED=oci://ghcr.io/kubernanny/charts/kubernanny
 # Cleaning up unmounts what lies below these paths: with a cluster of someone else, its volumes.
 if awk '$2 ~ "^/run/k3s/|^/var/lib/kubelet/"{found=1} END{exit !found}' "${MOUNTS:-/proc/mounts}" ||
   pgrep -x 'k3s|k3s-server|k3s-agent|rke2|kubelet|k0s|microk8s' >/dev/null; then
@@ -23,6 +29,7 @@ fi
 WORK=$(mktemp -d)
 export KUBECONFIG="$WORK/kubeconfig"
 SERVER=
+FORWARD=
 
 cleanup() {
   code=$?
@@ -33,6 +40,7 @@ cleanup() {
     k -n kubernanny logs deploy/kubernanny --tail=30 2>/dev/null || true
     tail -15 "$WORK/k3s.log" | cut -c1-400
   fi
+  if [ -n "$FORWARD" ]; then kill "$FORWARD" 2>/dev/null || true; fi
   if [ -n "$SERVER" ]; then
     kill "$SERVER" 2>/dev/null || true
     wait "$SERVER" 2>/dev/null || true
@@ -79,12 +87,80 @@ for path in apis/apps/v1/deployments apis/batch/v1/jobs apis/batch/v1/cronjobs a
 done
 step "every built-in API the agent reads is served"
 
+# --- What someone has set up before an upgrade, and must find again after it.
+AGENT=http://127.0.0.1:18080
+device() { node "$ROOT/scripts/kubernetes-versions/device.mjs" "$@"; }
+# A port-forward ends with the pod behind it, so every rollout gets a new one, once the old pod is gone:
+# helm does not wait for that, and the service still leads to it.
+one_pod() { [ "$(k -n kubernanny get pods -l app.kubernetes.io/name=kubernanny --no-headers | wc -l)" = 1 ]; }
+forward() {
+  until_ok 60 "one agent runs" one_pod
+  if [ -n "$FORWARD" ]; then kill "$FORWARD" 2>/dev/null || true; wait "$FORWARD" 2>/dev/null || true; fi
+  k -n kubernanny port-forward svc/kubernanny 18080:80 >/dev/null 2>&1 &
+  FORWARD=$!
+  until_ok 30 "the agent answers over HTTP" curl -sf "$AGENT/api/identity"
+}
+running() { device GET /info "$WORK/device.json" | jq -r .agentVersion; }
+silenced() { device GET /status "$WORK/device.json" | jq -e --rawfile id "$WORK/silenced" '[.. | objects | select(.id? == $id and .silencedUntil?)] | length > 0'; }
+set_up() {
+  local banner
+  k create namespace old >/dev/null
+  k -n old create deployment silenced --image=registry.invalid/silenced:1 >/dev/null
+  banner=$(k -n kubernanny exec deploy/kubernanny -- node dist/cli.js pair) || fail "no pairing code"
+  forward
+  device pair "$AGENT" "$WORK/device.json" <<<"$banner" >/dev/null || fail "pairing with $UPGRADE_FROM"
+  device POST /settings "$WORK/device.json" '{"modules":{"volumes":false},"actions":{"restart":false}}' >/dev/null || fail "settings of $UPGRADE_FROM"
+  printf %s pods/old/Deployment/silenced >"$WORK/silenced"
+  found() { device POST /status/refresh "$WORK/device.json" | jq -e --rawfile id "$WORK/silenced" '[.. | objects | select(.id? == $id)] | length > 0'; }
+  until_ok 180 "a broken deployment is found by $UPGRADE_FROM" found
+  device POST "/issues/silence?issue=$(jq -rR @uri "$WORK/silenced")&hours=168" "$WORK/device.json" >/dev/null || fail "silencing in $UPGRADE_FROM"
+  # Problems shorter than notifications.notifyAfterSeconds do not count, so the history shows it a little later.
+  recorded() { device GET /incidents "$WORK/device.json" >"$WORK/incidents.json" && jq -e '.incidents | length > 0' "$WORK/incidents.json"; }
+  until_ok 120 "the issue is in the history of $UPGRADE_FROM" recorded
+  k -n kubernanny get secret kubernanny-identity -o json | jq -S .data >"$WORK/identity"
+  step "$(running): a device is paired, a module and an action are off, an issue is silenced"
+}
+# still_there <what happened> <expected version>
+still_there() {
+  forward
+  [ "$(running)" = "$2" ] || fail "$1: the agent is $(running), not $2"
+  k -n kubernanny get secret kubernanny-identity -o json | jq -S .data | cmp -s - "$WORK/identity" || fail "$1: the agent has a new key"
+  device GET /settings "$WORK/device.json" >"$WORK/settings.json"
+  jq -e '(.modules[] | select(.id == "volumes").state == "off") and (.actions[] | select(.type == "restart").state == "off")' "$WORK/settings.json" >/dev/null ||
+    fail "$1: something switched off is on again"
+  until_ok 120 "$1: the silenced issue is still silenced" silenced
+  # The same episode, open since the same moment: not a second one, and not started over.
+  device GET /incidents "$WORK/device.json" >"$WORK/after.json"
+  jq -e --slurpfile before "$WORK/incidents.json" --rawfile id "$WORK/silenced" '
+    def episodes: [.incidents[] | select(.issueId == $id) | {start, end}];
+    (episodes | length == 1) and episodes == ($before[0] | episodes)' "$WORK/after.json" >/dev/null || fail "$1: the history lost the episode of the silenced issue"
+  step "$1: device, key, switches, silence and history are still there"
+}
+# ---
+
 set -- --set-string clusterName=versions
 if [ -n "$IMAGE" ]; then set -- "$@" --set "image.repository=${IMAGE%:*}" --set-string "image.tag=${IMAGE##*:}"; fi
-helm install kubernanny "$ROOT/deploy/helm/kubernanny" -n kubernanny --create-namespace --wait --timeout 240s \
-  --set networkPolicy.enabled=true --set ingress.enabled=true --set ingress.host=kubernanny.example \
-  --set 'actions.enabled={job-rerun,force-delete-terminating,pvc-expand,statefulset-recreate}' "$@" >"$WORK/notes.txt" ||
-  fail "helm install"
+set -- --set 'actions.enabled={job-rerun,force-delete-terminating,pvc-expand,statefulset-recreate}' "$@"
+VALUES=(--set networkPolicy.enabled=true --set ingress.enabled=true --set ingress.host=kubernanny.example)
+if [ -n "$UPGRADE_FROM" ]; then
+  helm install kubernanny "$RELEASED" --version "$UPGRADE_FROM" -n kubernanny --create-namespace --wait --timeout 240s \
+    --set-string clusterName=versions --set notifications.notifyAfterSeconds=20 "${VALUES[@]}" >/dev/null || fail "helm install of $UPGRADE_FROM"
+  set_up
+  # As docs/IN-CLUSTER.md says: the values given at the install stay. New here: action types the old one may not know.
+  helm upgrade kubernanny "$ROOT/deploy/helm/kubernanny" -n kubernanny --reset-then-reuse-values --wait --timeout 240s "$@" >"$WORK/notes.txt" ||
+    fail "helm upgrade from $UPGRADE_FROM"
+  NOW=$(sed -n 's/^appVersion: "\(.*\)".*/\1/p' "$ROOT/deploy/helm/kubernanny/Chart.yaml")
+  still_there "after the upgrade from $UPGRADE_FROM" "$NOW"
+  helm rollback kubernanny 1 -n kubernanny --wait --timeout 240s >/dev/null || fail "helm rollback to $UPGRADE_FROM"
+  still_there "after the rollback to $UPGRADE_FROM" "$UPGRADE_FROM"
+  helm rollback kubernanny 2 -n kubernanny --wait --timeout 240s >/dev/null || fail "helm upgrade after the rollback"
+  still_there "after upgrading again" "$NOW"
+  device POST /settings "$WORK/device.json" '{"modules":{"volumes":true},"actions":{"restart":true}}' >/dev/null || fail "switching on again"
+  k delete namespace old --wait=false >/dev/null
+else
+  helm install kubernanny "$ROOT/deploy/helm/kubernanny" -n kubernanny --create-namespace --wait --timeout 240s \
+    "${VALUES[@]}" "$@" >"$WORK/notes.txt" || fail "helm install"
+fi
 step "the chart installs and the agent gets ready"
 if [ "$MINOR" -ge 30 ]; then
   [ "$(k get validatingadmissionpolicies -o name | grep -c kubernanny)" -gt 0 ] || fail "no admission policy on $VERSION"

@@ -29,7 +29,13 @@ Errors carry the HTTP status and a body with a stable `code` and a `message` in 
 | `SETTING_LOCKED` | 403 | switched off in the deployment, only changeable there |
 | `SETTING_UNKNOWN` | 400 | unknown module or action id in `POST /settings` |
 | `ADMIN_ONLY` | 403 | a device asked for a route of the admin CLI |
-| `ISSUE_GONE` | 409 | the issue no longer exists (fixed meanwhile) |
+| `ISSUE_GONE` | 409, 404 | the issue no longer exists (fixed meanwhile); 404 when silencing it, 409 for its actions and logs |
+| `ISSUE_MISSING` | 400 | a route that needs `?issue=<id>` was called without it |
+| `SILENCE_LIMIT` | 400 | too many issues are silenced already |
+| `USE_LOGS_ROUTE` | 400 | `logs` is read with `GET /logs`, not run as an action |
+| `JOB_PRIVILEGED` | 409 | the CronJob or Job runs with rights on the node, so it is not started from here |
+| `VELERO_HOOKS` | 409 | the Velero schedule uses fields the admission policy cannot compare, so it is not backed up from here |
+| `AGENT_HANDOVER` | 503 | another pod is taking over during a rollout; try again |
 | `ACTION_NOT_OFFERED` | 404 | the issue does not offer that action |
 | `ACTION_UNKNOWN` | 400 | not one of the issue action types (`POST /api/actions/<type>`) |
 | `TARGET_CHANGED` | 409 | the object changed since the issue was raised (an operation ended, a volume was grown); reload |

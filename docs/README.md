@@ -24,6 +24,7 @@ What Kubernanny is and how to install it: the [README](../README.md). These page
 | [PERMISSIONS.md](PERMISSIONS.md) | Every permission (generated from the code), why, and which switch removes what |
 | [CONFIGURATION.md](CONFIGURATION.md) | Helm values and environment variables |
 | [GITOPS.md](GITOPS.md) | The published chart in your GitOps repository: with a small chart of your own, Argo CD or Flux |
+| [STABILITY.md](STABILITY.md) | What an update never breaks, which app works with which agent, going back |
 | [RELAY.md](RELAY.md) | Remote access without a VPN: the public relay, running your own, limits |
 
 ## Review it

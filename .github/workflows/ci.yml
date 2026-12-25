@@ -289,7 +289,11 @@ jobs:
             sha256: 72755fbf4ef00075c4a06825e88ad7d5463c84aaff56191cc8e5c518b55f01f8
           - k3s: v1.37.4+k3s1
             sha256: ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107
-    name: kubernetes (${{ matrix.k3s }})
+          # The update from a release and back (docs/STABILITY.md). Once 1.0.0 is out, start from that one: every 1.x updates.
+          - k3s: v1.37.4+k3s1
+            sha256: ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107
+            upgrade_from: '0.6.0'
+    name: kubernetes (${{ matrix.k3s }}${{ matrix.upgrade_from && format(', update from {0}', matrix.upgrade_from) }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
@@ -300,8 +304,17 @@ jobs:
           tags: docker.io/library/kubernanny:ci
           outputs: type=docker,dest=${{ runner.temp }}/image.tar
           cache-from: type=gha
+      # The update test pairs a device with the protocol package, like the app does.
+      - if: matrix.upgrade_from
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - if: matrix.upgrade_from
+        working-directory: protocol
+        run: npm ci && npm run build
       - name: Install and check
         env:
+          UPGRADE_FROM: ${{ matrix.upgrade_from }}
           K3S: ${{ matrix.k3s }}
           SHA256: ${{ matrix.sha256 }}
           IMAGE: docker.io/library/kubernanny:ci
@@ -309,7 +322,7 @@ jobs:
           curl -sSLf --retry 3 -o "$RUNNER_TEMP/k3s" "https://github.com/k3s-io/k3s/releases/download/${K3S/+/%2B}/k3s"
           echo "$SHA256  $RUNNER_TEMP/k3s" | sha256sum -c
           chmod +x "$RUNNER_TEMP/k3s"
-          sudo env "PATH=$PATH" "IMAGE=$IMAGE" scripts/kubernetes-versions/run.sh "$RUNNER_TEMP/k3s" "$RUNNER_TEMP/image.tar"
+          sudo env "PATH=$PATH" "IMAGE=$IMAGE" "UPGRADE_FROM=$UPGRADE_FROM" scripts/kubernetes-versions/run.sh "$RUNNER_TEMP/k3s" "$RUNNER_TEMP/image.tar"
 
   image:
     needs: [changes, release-check, protocol, agent, app, chart, e2e, kubernetes]
