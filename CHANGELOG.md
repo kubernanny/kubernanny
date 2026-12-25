@@ -2,6 +2,28 @@
 
 Agent, chart and relay. The apps in the App Store and on Google Play have their own release notes (`fastlane/release-notes/`).
 
+## [0.10.0](https://github.com/kubernanny/kubernanny/compare/v0.9.0...v0.10.0) (2026-12-25)
+
+
+### Added
+
+* **agent:** find failures a broken test cluster hid ([782ddd0](https://github.com/kubernanny/kubernanny/commit/782ddd020c3816e06fca9da7caa9dd12a90249ef))
+* **agent:** look up CoreDNS for known vulnerabilities ([aed638c](https://github.com/kubernanny/kubernanny/commit/aed638cb8deed6c882d5201e5487c5f50384bdef))
+* **agent:** look up five more components for known vulnerabilities ([116b204](https://github.com/kubernanny/kubernanny/commit/116b20476e9ee1953be4e34e3236241a45b9836a))
+* **app:** show a QR code to pair another device ([aeeb9e8](https://github.com/kubernanny/kubernanny/commit/aeeb9e85c46bc4e9dd4762575d4a39d3e276df61))
+* **chart:** name Kubernetes 1.23 as the lowest version and test it ([5ec97a8](https://github.com/kubernanny/kubernanny/commit/5ec97a8c54a7463dec296adf2528e1289cdb3ede))
+
+
+### Fixed
+
+* **agent:** judge no address or CronJob from a list never read ([dba992f](https://github.com/kubernanny/kubernanny/commit/dba992f5ca2060ba0c8dae0421324e924d36ad1a))
+* **agent:** newest log lines, exact deletes, and pushes that always fit ([3359073](https://github.com/kubernanny/kubernanny/commit/33590730e56ed5ea27088f1b271219684b599342))
+* **agent:** say honestly when a client certificate expires ([81d7d89](https://github.com/kubernanny/kubernanny/commit/81d7d89b0abc97c875825cf216df9204eee4ce57))
+* **agent:** stop missed outages and false alarms in the checks ([8e268fa](https://github.com/kubernanny/kubernanny/commit/8e268fa7e20ef537644e3eea61a5d52c5dcdd577))
+* **app:** keep polling, keep clusters apart, and say when an agent is silent ([78e1106](https://github.com/kubernanny/kubernanny/commit/78e110616f9b2b149aa5636f72d1899b49c4c860))
+* **ci:** keep the version check off machines with a cluster ([4ae9c74](https://github.com/kubernanny/kubernanny/commit/4ae9c74a338da165cceef42882ed4fe30ca80563))
+* **relay:** bound what a peer that does not read can make the relay hold ([0f2f6a4](https://github.com/kubernanny/kubernanny/commit/0f2f6a433dc8ab143041de487dfb135ffe078d95))
+
 ## [0.9.0](https://github.com/kubernanny/kubernanny/compare/v0.8.0...v0.9.0) (2026-12-10)
 
 
