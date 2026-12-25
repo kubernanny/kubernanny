@@ -28,6 +28,9 @@ const unfinished = (job: Job): boolean =>
  * start is already in `podIssues`, with the reason.
  */
 export function evaluateCronJobs(inv: Inventory, podIssues: Issue[] = []): Issue[] {
+  if (inv.stale.includes('jobs') && inv.jobs.length === 0) {
+    return []; // without the Jobs a long run looks like none at all
+  }
   const reported = new Set(podIssues.map((i) => i.id));
   const issues: Issue[] = [];
   const now = inv.at.getTime();

@@ -103,6 +103,15 @@ function selectsNothing(inv: Inventory, svc: Service): boolean {
 
 /** Routes whose address answers with an error whatever happens: the Service is not there, lacks the port, or finds no pod. */
 export function evaluateRoutes(inv: Inventory): Issue[] {
+  // Never read since the agent started: a Service missing from an empty list proves nothing. A later
+  // failed read keeps the last list, and with it the issues that are open.
+  if (
+    (['services', 'deployments', 'statefulsets', 'daemonsets'] as const).some(
+      (k) => inv.stale.includes(k) && inv[k].length === 0,
+    )
+  ) {
+    return [];
+  }
   const issues = new Map<string, Issue>();
   for (const r of routeTargets(inv)) {
     const age = inv.at.getTime() - Date.parse(r.created ?? '');
