@@ -28,6 +28,7 @@ jobs:
       chart: ${{ steps.paths.outputs.chart }}
       e2e: ${{ steps.paths.outputs.e2e }}
       kubernetes: ${{ steps.paths.outputs.kubernetes }}
+      backup_check: ${{ steps.paths.outputs.backup_check }}
       image: ${{ steps.paths.outputs.image }}
       relay_image: ${{ steps.paths.outputs.relay_image }}
       lint: ${{ steps.paths.outputs.lint }}
@@ -62,6 +63,7 @@ jobs:
             hit '^deploy/' chart
             hit '^(protocol|agent|app|e2e)/' e2e
             hit '^(protocol|agent|deploy/helm|scripts/kubernetes-versions)/|^Dockerfile$' kubernetes
+            hit '^agent/src/(backup-check|kube)/|^deploy/helm/kubernanny/(templates/(rbac|backup-check)\.yaml|files/)|^scripts/backup-check-e2e/' backup_check
             hit '^(protocol|agent|app)/|^Dockerfile$|^\.dockerignore$' image
             hit '^(protocol|relay)/' relay_image
             hit '^(protocol|agent|app|relay|website|e2e)/|^(package(-lock)?\.json|eslint\.config\.mjs|\.prettierrc)$' lint
@@ -324,8 +326,38 @@ jobs:
           chmod +x "$RUNNER_TEMP/k3s"
           sudo env "PATH=$PATH" "IMAGE=$IMAGE" "UPGRADE_FROM=$UPGRADE_FROM" scripts/kubernetes-versions/run.sh "$RUNNER_TEMP/k3s" "$RUNNER_TEMP/image.tar"
 
+  # The backup check against real databases: CloudNativePG with both kinds of backup, an S3 server, real restores.
+  backup-check:
+    needs: changes
+    if: needs.changes.outputs.backup_check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      K3S: v1.37.4+k3s1
+      SHA256: ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107
+      KUBECONFIG: /tmp/k3s.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: npm ci && npm run build
+        working-directory: protocol
+      - run: npm ci && npm run build
+        working-directory: agent
+      - name: Start a cluster
+        run: |
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/k3s" "https://github.com/k3s-io/k3s/releases/download/${K3S/+/%2B}/k3s"
+          echo "$SHA256  $RUNNER_TEMP/k3s" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/k3s"
+          sudo "$RUNNER_TEMP/k3s" server --write-kubeconfig "$KUBECONFIG" --write-kubeconfig-mode 644 \
+            --disable traefik,servicelb,metrics-server >"$RUNNER_TEMP/k3s.log" 2>&1 &
+          timeout 180 sh -c 'until kubectl get nodes --no-headers 2>/dev/null | grep -qw Ready; do sleep 2; done'
+      - run: scripts/backup-check-e2e/run.sh
+
   image:
-    needs: [changes, release-check, protocol, agent, app, chart, e2e, kubernetes]
+    needs: [changes, release-check, protocol, agent, app, chart, e2e, kubernetes, backup-check]
     # Skipped test jobs (nothing of theirs changed) do not block it; a failed or cancelled one does.
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled() && !failure() && needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest

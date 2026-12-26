@@ -28,8 +28,9 @@ ServiceAccount may only
     a PVC's storage request by at most half (pvc-expand), delete a StatefulSet
     Argo CD tracks with propagationPolicy Orphan, its pods and claims staying,
     for the sync that creates it anew (statefulset-recreate).
-Everything else from the agent on these resources (other fields, create,
-delete) is denied. Other users and controllers are not matched at all.
+With backupCheck.enabled, backup-check.yaml has the policies of the sandbox
+namespace. Everything else from the agent on these resources (other fields,
+create, delete) is denied. Other users and controllers are not matched at all.
 
 Needs Kubernetes 1.30+ (admissionregistration.k8s.io/v1). On older clusters
 nothing is rendered and the chart notes say so.
@@ -439,6 +440,11 @@ spec:
   matchConditions:
     - name: only-the-agent
       expression: request.userInfo.username == {{ $agent | quote }}
+{{- if (.Values.backupCheck).enabled }}
+    # The restore check's own Jobs are held by the sandbox policies (backup-check.yaml).
+    - name: not-in-the-restore-sandbox
+      expression: request.namespace != {{ .Values.backupCheck.namespace | quote }}
+{{- end }}
 {{- if $rerun }}
   variables:
     - name: labels

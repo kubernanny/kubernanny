@@ -7,8 +7,6 @@
  */
 import { BackupSource, BarmanObjectStore, labels, RestoreTarget } from './plan';
 
-export const CATALOG_END = 'KUBERNANNY-CATALOG-END';
-
 /** Environment variables barman-cloud reads, by the key of CNPG's `s3Credentials`. */
 const S3_ENV: Record<string, string> = {
   accessKeyId: 'AWS_ACCESS_KEY_ID',
@@ -27,7 +25,7 @@ export function catalogName(id: string): string {
  * kubelet, as for the restore; the agent never reads them. `image` must
  * contain barman-cloud: the source's own PostgreSQL image for an in-tree
  * store (CNPG's "system" images ship it), the plugin's sidecar image for an
- * ObjectStore.
+ * ObjectStore. That one has no shell, so the job runs the command itself.
  */
 export function catalogJob(
   id: string,
@@ -59,7 +57,6 @@ export function catalogJob(
     env.push({ name: 'AWS_CA_BUNDLE', value: '/endpoint-ca/ca.crt' });
   }
   env.push({ name: 'HOME', value: '/tmp' });
-  const quoted = [...args, store.destinationPath, serverName].map((a) => `'${a.replace(/'/g, `'"'"'`)}'`).join(' ');
   return {
     apiVersion: 'batch/v1',
     kind: 'Job',
@@ -80,7 +77,7 @@ export function catalogJob(
             {
               name: 'catalog',
               image,
-              command: ['sh', '-c', `set -eu\nbarman-cloud-backup-list ${quoted}\necho ${CATALOG_END}`],
+              command: ['barman-cloud-backup-list', ...args, store.destinationPath, serverName],
               env,
               volumeMounts: mounts,
               resources: { requests: { cpu: '10m', memory: '64Mi' }, limits: { memory: '256Mi' } },
@@ -125,12 +122,9 @@ export interface CatalogBackup {
  * Reads barman-cloud-backup-list's JSON (`{"backups_list": [...]}`). Times
  * come as ctime strings without a zone ("Wed Dec  2 02:00:05 2026") from the
  * container, which runs in UTC, or as ISO strings; both are read as UTC.
- * Null when the output is not complete.
+ * Null when the output is not complete: a list that was cut off is no JSON.
  */
 export function parseCatalog(log: string): CatalogBackup[] | null {
-  if (!log.includes(CATALOG_END)) {
-    return null;
-  }
   const start = log.indexOf('{');
   const end = log.lastIndexOf('}');
   if (start < 0 || end < start) {

@@ -52,9 +52,27 @@ interface JobLike {
   status?: { succeeded?: number; failed?: number; conditions?: { type: string; status: string; message?: string }[] };
 }
 
+interface ContainerStatusLike {
+  name: string;
+  state?: ContainerStateLike;
+  lastState?: ContainerStateLike;
+}
+
+interface ContainerStateLike {
+  waiting?: { reason?: string; message?: string };
+  terminated?: { exitCode?: number; reason?: string; message?: string };
+}
+
 interface PodLike {
   metadata: { name: string; creationTimestamp?: string };
+  status?: { initContainerStatuses?: ContainerStatusLike[]; containerStatuses?: ContainerStatusLike[] };
 }
+
+/** About 1.8 KB per backup in barman's list: room for thousands of them. */
+const MAX_CATALOG_LOG = 8 * 1024 * 1024;
+/** Waiting for these is normal, not the reason of a failure. */
+const STARTING = ['ContainerCreating', 'PodInitializing'];
+const MAX_REASON = 300;
 
 async function getOrNull<T>(kube: RestoreKube, path: string): Promise<T | null> {
   try {
@@ -146,6 +164,77 @@ export async function sweep(kube: RestoreKube, sandbox: string, run?: string): P
   }
 }
 
+/** The newest of the pods, by creation. */
+function newestPod(pods: PodLike[] | null): PodLike | undefined {
+  return [...(pods ?? [])]
+    .sort((a, b) => (a.metadata.creationTimestamp ?? '').localeCompare(b.metadata.creationTimestamp ?? ''))
+    .pop();
+}
+
+/** The line of a log that says what went wrong: the last error, else the last line. JSON logs (CNPG) give their message. */
+export function reasonInLog(log: string): string | undefined {
+  const lines = log
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      try {
+        const v = JSON.parse(line) as Record<string, unknown>;
+        const parts = [v.msg, v.error].filter((x): x is string => typeof x === 'string' && x !== '');
+        return { text: parts.join(': ') || line, error: v.level === 'error' };
+      } catch {
+        return { text: line, error: /\b(error|fatal|exception)\b/i.test(line) };
+      }
+    });
+  return (lines.filter((l) => l.error).pop() ?? lines.pop())?.text;
+}
+
+/**
+ * Why the pods of this selector fail, from the kubelet (no image, no Secret, a
+ * command that does not exist) or from the failed container's log. Best
+ * effort: it explains a failure, so a problem here must not hide it.
+ */
+async function podProblem(
+  kube: RestoreKube,
+  sandbox: string,
+  pairs: Record<string, string>,
+): Promise<string | undefined> {
+  try {
+    const ns = enc(sandbox);
+    const pod = newestPod(await kube.list<PodLike>(`/api/v1/namespaces/${ns}/pods?labelSelector=${selector(pairs)}`));
+    const containers = [...(pod?.status?.initContainerStatuses ?? []), ...(pod?.status?.containerStatuses ?? [])];
+    for (const c of containers) {
+      const ended = [c.state?.terminated, c.lastState?.terminated].find((t) => t && t.exitCode !== 0);
+      const waiting = c.state?.waiting;
+      let text: string | undefined;
+      if (ended) {
+        const previous = c.state?.terminated ? '' : '&previous=true';
+        const log =
+          ended.message ??
+          (await kube
+            .text(
+              `/api/v1/namespaces/${ns}/pods/${enc(pod!.metadata.name)}/log?container=${enc(c.name)}&tailLines=40${previous}`,
+              256 * 1024,
+            )
+            .catch(() => ''));
+        text = reasonInLog(log) ?? ended.reason;
+      } else if (waiting?.reason && !STARTING.includes(waiting.reason)) {
+        text = [waiting.reason, waiting.message].filter(Boolean).join(': ');
+      }
+      if (text) {
+        return `${c.name}: ${text}`.slice(0, MAX_REASON);
+      }
+    }
+  } catch {
+    // The failure is reported without its reason.
+  }
+  return undefined;
+}
+
+function because(reason: string | undefined): string {
+  return reason ? ` (${reason})` : '';
+}
+
 interface Waiting {
   deadline: number;
   pollMs: number;
@@ -154,7 +243,14 @@ interface Waiting {
 }
 
 /** Waits for a job to succeed and returns its newest pod's log; throws when it fails or runs out of time. */
-async function jobLog(kube: RestoreKube, sandbox: string, job: string, container: string, w: Waiting): Promise<string> {
+async function jobLog(
+  kube: RestoreKube,
+  sandbox: string,
+  job: string,
+  container: string,
+  w: Waiting,
+  maxBytes = 256 * 1024,
+): Promise<string> {
   const ns = enc(sandbox);
   for (;;) {
     const j = await getOrNull<JobLike>(kube, `/apis/batch/v1/namespaces/${ns}/jobs/${enc(job)}`);
@@ -163,25 +259,22 @@ async function jobLog(kube: RestoreKube, sandbox: string, job: string, container
     }
     const failed = j?.status?.conditions?.find((c) => c.type === 'Failed' && c.status === 'True');
     if (failed) {
-      throw new Error(`job ${job} failed: ${failed.message ?? 'see its pod log'}`);
+      const reason = await podProblem(kube, sandbox, { 'job-name': job });
+      throw new Error(`job ${job} failed: ${reason ?? failed.message ?? 'see its pod log'}`);
     }
     if (w.now().getTime() + w.pollMs > w.deadline) {
-      throw new Error(`job ${job} did not finish in time`);
+      const reason = await podProblem(kube, sandbox, { 'job-name': job });
+      throw new Error(`job ${job} did not finish in time${because(reason)}`);
     }
     await w.sleep(w.pollMs);
   }
-  const pods =
-    (await kube.list<PodLike>(`/api/v1/namespaces/${ns}/pods?labelSelector=${selector({ 'job-name': job })}`)) ?? [];
-  const pod = pods
-    .sort((a, b) => (a.metadata.creationTimestamp ?? '').localeCompare(b.metadata.creationTimestamp ?? ''))
-    .pop();
+  const pod = newestPod(
+    await kube.list<PodLike>(`/api/v1/namespaces/${ns}/pods?labelSelector=${selector({ 'job-name': job })}`),
+  );
   if (!pod) {
     throw new Error(`job ${job} has no pod to read`);
   }
-  return kube.text(
-    `/api/v1/namespaces/${ns}/pods/${enc(pod.metadata.name)}/log?container=${enc(container)}`,
-    256 * 1024,
-  );
+  return kube.text(`/api/v1/namespaces/${ns}/pods/${enc(pod.metadata.name)}/log?container=${enc(container)}`, maxBytes);
 }
 
 /**
@@ -257,7 +350,9 @@ export async function runRestoreCheck(
         break;
       }
       if (progress.state === 'failed') {
-        throw new Error(`restore failed: ${progress.reason}`);
+        throw new Error(
+          `restore failed: ${progress.reason}${because(await podProblem(kube, opts.sandbox, { [LABEL_RUN]: id }))}`,
+        );
       }
       if (progress.phase !== lastPhase) {
         log(`${name}: ${progress.phase}`);
@@ -265,7 +360,9 @@ export async function runRestoreCheck(
       }
       if (now().getTime() + pollMs > deadline) {
         throw new Error(
-          `restore not ready within ${Math.round(opts.timeoutMs / 60_000)} min (last phase: ${progress.phase})`,
+          `restore not ready within ${Math.round(opts.timeoutMs / 60_000)} min (last phase: ${progress.phase})${because(
+            await podProblem(kube, opts.sandbox, { [LABEL_RUN]: id }),
+          )}`,
         );
       }
       await sleep(pollMs);
@@ -411,12 +508,14 @@ export async function runCatalogCheck(
     );
     created = true;
     const backups = parseCatalog(
-      await jobLog(kube, opts.sandbox, catalogName(id), 'catalog', {
-        deadline: started.getTime() + opts.timeoutMs,
-        pollMs,
-        now,
-        sleep,
-      }),
+      await jobLog(
+        kube,
+        opts.sandbox,
+        catalogName(id),
+        'catalog',
+        { deadline: started.getTime() + opts.timeoutMs, pollMs, now, sleep },
+        MAX_CATALOG_LOG,
+      ),
     );
     if (!backups) {
       throw new Error('could not read the backup list (output cut off or not JSON)');

@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: rustfs
-          image: rustfs/rustfs:latest
+          image: rustfs/rustfs:1.1.0
           env:
             - { name: RUSTFS_ACCESS_KEY, value: testbed }
             - { name: RUSTFS_SECRET_KEY, value: testbed-only-secret }
@@ -42,7 +42,7 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: mb
-          image: amazon/aws-cli:latest
+          image: amazon/aws-cli:2.44.8
           env:
             - { name: AWS_ACCESS_KEY_ID, value: testbed }
             - { name: AWS_SECRET_ACCESS_KEY, value: testbed-only-secret }
