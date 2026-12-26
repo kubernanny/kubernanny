@@ -685,9 +685,19 @@ describe('restore check: catalog', () => {
     expect(withoutCredentials('GET https://me:a/b@c@s3.example.com/x failed')).toBe(
       'GET https://…@s3.example.com/x failed',
     );
-    expect(withoutCredentials('https://s3/x?X-Amz-Signature=abc&X-Amz-Credential=id&list-type=2')).toBe(
-      'https://s3/x?X-Amz-Signature=…&X-Amz-Credential=…&list-type=2',
+    expect(withoutCredentials('PUT https://acc.blob.example/x?sv=1&sig=abc failed')).toBe(
+      'PUT https://acc.blob.example/x?… failed',
     );
+    expect(withoutCredentials('really? user@example.com')).toBe('really? user@example.com');
+  });
+
+  it('cuts a huge line before it looks at it, and drops the word the cut went through', () => {
+    const started = Date.now();
+    for (const part of ['?key', '://', '@', 'x']) {
+      expect(withoutCredentials(part.repeat(100_000)).length).toBeLessThan(4200);
+    }
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(withoutCredentials(`${'a '.repeat(2040)}https://me:${'s'.repeat(50)}@host/`)).not.toContain('me:');
   });
 
   it('has psql report errors as codes, whose text could quote a value of the database', () => {
