@@ -175,7 +175,7 @@ const MAX_ERROR = 4096;
 
 /**
  * Without what a URL may hold in secret: everything up to its last `@` (a password may hold `/` and `@`) and its
- * whole query (signatures). By word and in one pass, since the text comes from another pod's log; cut first, and
+ * whole query (signatures), also of a path alone. By word and in one pass, since the text comes from another pod's log; cut first, and
  * without the word the cut went through.
  */
 export function withoutCredentials(text: string): string {
@@ -183,14 +183,14 @@ export function withoutCredentials(text: string): string {
   return short
     .split(/(\s+)/)
     .map((word) => {
-      const start = word.indexOf('://') + 3;
-      if (start < 3) {
-        return word;
-      }
+      const scheme = word.indexOf('://');
       const at = word.lastIndexOf('@');
-      const rest = at >= start ? `…${word.slice(at)}` : word.slice(start);
-      const query = rest.indexOf('?');
-      return word.slice(0, start) + (query < 0 ? rest : `${rest.slice(0, query)}?…`);
+      const user = scheme >= 0 && at > scheme;
+      const rest = user ? word.slice(at) : word;
+      // An `@` may also stand in the query: what follows it may then be further parameters.
+      const query = rest.search(user ? /[?&]/ : /\?/);
+      const kept = query >= 0 && rest.includes('=', query) ? `${rest.slice(0, query)}?…` : rest;
+      return user ? `${word.slice(0, scheme)}://…${kept}` : kept;
     })
     .join('');
 }
