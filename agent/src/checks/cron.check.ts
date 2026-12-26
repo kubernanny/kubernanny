@@ -5,7 +5,10 @@ import { ageText, condition, Issue, IssueAction } from './types';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
-/** How long after its time a run may start; a schedule in local time also moves by an hour with the clocks. */
+/**
+ * How long after its time a run may start. A schedule in local time also moves
+ * by an hour when the clocks go back, unless it runs every hour anyway.
+ */
 const LATE_GRACE_MS = 15 * MIN;
 const CLOCK_CHANGE_MS = HOUR;
 /** A run that skips later ones is worth a word only once it has run this long, whatever its schedule. */
@@ -104,7 +107,7 @@ function judge(inv: Inventory, cron: CronJob, gap: number, now: number): Issue |
     return null;
   }
   const last = Date.parse(cron.status?.lastScheduleTime ?? cron.metadata.creationTimestamp ?? '');
-  const allowed = gap + LATE_GRACE_MS + (gap >= 12 * HOUR ? CLOCK_CHANGE_MS : 0);
+  const allowed = gap + LATE_GRACE_MS + (gap > HOUR ? CLOCK_CHANGE_MS : 0);
   if (!Number.isFinite(last) || now - last < allowed) {
     return null;
   }
