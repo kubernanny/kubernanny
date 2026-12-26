@@ -176,6 +176,12 @@ describe('CronJobs', () => {
     expect(titles(cron(daily, 25 * 60))).toEqual([]);
     expect(titles(cron(daily, 26 * 60))).toEqual(['CronJob a/c no longer starts']);
     expect(titles(cron({ schedule: '0 3 * * 1-5' }, 60 * 71))).toEqual([]);
+    // Every eight hours in local time: nine in the night the clocks go back.
+    const thrice = { schedule: '0 */8 * * *', timeZone: 'Europe/Berlin' };
+    expect(titles(cron(thrice, 9 * 60))).toEqual([]);
+    expect(titles(cron(thrice, 10 * 60))).toEqual(['CronJob a/c no longer starts']);
+    // Every hour stays every hour.
+    expect(titles(cron({ schedule: '0 * * * *' }, 80))).toEqual(['CronJob a/c no longer starts']);
     expect(titles(cron(daily, undefined, 60))).toEqual([]);
     expect(titles(cron(daily, undefined))).toEqual(['CronJob a/c no longer starts']);
     // On purpose, or a missed run that is dropped by its deadline (also after suspending ended).
