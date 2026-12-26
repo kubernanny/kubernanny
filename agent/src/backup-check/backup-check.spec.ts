@@ -688,6 +688,8 @@ describe('restore check: catalog', () => {
     expect(withoutCredentials('PUT https://acc.blob.example/x?sv=1&sig=abc failed')).toBe(
       'PUT https://acc.blob.example/x?… failed',
     );
+    expect(withoutCredentials('https://s3/x?mail=a@b.example&X-Amz-Signature=abc')).toBe('https://…@b.example?…');
+    expect(withoutCredentials('url: /bucket/obj?X-Amz-Signature=abc')).toBe('url: /bucket/obj?…');
     expect(withoutCredentials('really? user@example.com')).toBe('really? user@example.com');
   });
 
