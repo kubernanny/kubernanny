@@ -189,7 +189,7 @@ export function withoutCredentials(text: string): string {
       const rest = user ? word.slice(at) : word;
       // An `@` may also stand in the query: what follows it may then be further parameters.
       const query = rest.search(user ? /[?&]/ : /\?/);
-      const kept = query >= 0 && rest.includes('=', query) ? `${rest.slice(0, query)}?…` : rest;
+      const kept = query >= 0 && query < rest.length - 1 ? `${rest.slice(0, query)}?…` : rest;
       return user ? `${word.slice(0, scheme)}://…${kept}` : kept;
     })
     .join('');
