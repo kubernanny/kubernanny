@@ -84,6 +84,9 @@ job $SANDBOX kubernanny-backup-check ',"hostNetwork":true' | refused || fail "a 
 job $SANDBOX kubernanny-backup-check ',"serviceAccountName":"other"' | refused || fail "a Job with another ServiceAccount is allowed"
 job $SANDBOX kubernanny-backup-check ',"volumes":[{"name":"h","hostPath":{"path":"/"}}]' | refused || fail "a Job with a host path is allowed"
 cluster "$RECOVERY" | as_agent >"$WORK/try.log" || fail "a restored Cluster is refused: $(cat "$WORK/try.log")"
+cluster "$RECOVERY"',"serviceAccountTemplate":{"metadata":{"annotations":{"a":"b"}}}' | refused || fail "a restored Cluster with a ServiceAccount template is allowed"
+cluster "$RECOVERY"',"env":[{"name":"A","value":"b"}]' | refused || fail "a restored Cluster with an environment is allowed"
+job $SANDBOX kubernanny-backup-check ',"initContainers":[{"name":"i","image":"registry.invalid/i"}]' | refused || fail "a Job with an init container is allowed"
 cluster '' | refused || fail "a Cluster that restores nothing is allowed"
 cluster "$RECOVERY"',"plugins":[{"name":"barman-cloud.cloudnative-pg.io","isWALArchiver":true,"parameters":{"barmanObjectName":"x"}}]' | refused ||
   fail "a restored Cluster that archives is allowed"
@@ -138,6 +141,8 @@ check plugin '[{"namespace":"shop","cluster":"shop-db","objectStore":"shop-store
 check intree '[{"namespace":"legacy","cluster":"legacy-db","credentialsSecret":"legacy-readonly"}]' & pids+=($!)
 check wrong-key '[{"namespace":"legacy","cluster":"legacy-db","credentialsSecret":"legacy-wrong","restore":{"timeoutMinutes":2}}]' & pids+=($!)
 check no-backup '[{"namespace":"shop","cluster":"shop-db","objectStore":"shop-store","serverName":"nobody","restore":{"timeoutMinutes":2}}]' & pids+=($!)
+SECRET='"freshness":{"database":"shop","sql":"select '"'value-of-a-customer'"'"}'
+check bad-query '[{"namespace":"shop","cluster":"shop-db","objectStore":"shop-store",'"$SECRET"'}]' & pids+=($!)
 codes=()
 for pid in "${pids[@]}"; do if wait "$pid"; then codes+=(0); else codes+=($?); fi; done
 
@@ -150,12 +155,14 @@ for name in plugin intree; do
   expect $name "the backup restores and holds the data" '.[1] | .kind == "restore" and .ok and any(.databases[]; .tables == 1 and .rows >= 1)'
 done
 expect plugin "the row written after the backup came back" '.[1].freshness == "2031-01-01T00:00:00.000Z"'
-[ "${codes[*]}" = "0 0 1 1" ] || fail "exit codes ${codes[*]}, expected 0 0 1 1"
+[ "${codes[*]}" = "0 0 1 1 1" ] || fail "exit codes ${codes[*]}, expected 0 0 1 1 1"
 for name in wrong-key no-backup; do
   expect $name "fails, and says why" '.[0].ok == false and .[1].ok == false and all(.[]; .error | length > 20)'
 done
-jq -rs '.[] | "      \(.kind): \(.error)"' "$WORK/wrong-key.json" "$WORK/no-backup.json"
-for name in plugin intree wrong-key no-backup; do
+expect bad-query "fails with the error's code, without the value it is about" \
+  '.[] | select(.kind == "restore") | .ok == false and (.error | contains("22007")) and (.error | contains("value-of") | not)'
+jq -rs '.[] | "      \(.kind): \(.error)"' "$WORK/wrong-key.json" "$WORK/no-backup.json" "$WORK/bad-query.json"
+for name in plugin intree wrong-key no-backup bad-query; do
   expect $name "nothing was left behind" 'all(.[]; .leftovers == [])'
 done
 LEFT=$(k -n $SANDBOX get clusters.postgresql.cnpg.io,jobs,pods,pvc,services -o name)

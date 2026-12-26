@@ -297,7 +297,7 @@ describe('restore check: the plan', () => {
       ...TARGET,
       freshness: { database: "o'shop", sql: "select max(at) from t where k = 'x';" },
     });
-    expect(script).toContain(`psql -At -d 'o'"'"'shop' -c`);
+    expect(script).toContain(`psql -v VERBOSITY=sqlstate -At -d 'o'"'"'shop' -c`);
     expect(script).toContain(`k = '"'"'x'"'"'`);
     expect(script.trim().endsWith(END_MARKER)).toBe(true);
   });
@@ -676,6 +676,15 @@ describe('restore check: catalog', () => {
     ).toBe('Error while restoring a backup: no target backup found');
     expect(reasonInLog('one\ntwo\n')).toBe('two');
     expect(reasonInLog('')).toBeUndefined();
+    expect(reasonInLog('ERROR: cannot reach https://user:secret@s3.example.com/backups')).toBe(
+      'ERROR: cannot reach https://…@s3.example.com/backups',
+    );
+  });
+
+  it('has psql report errors as codes, whose text could quote a value of the database', () => {
+    const script = verifyScript({ ...TARGET, freshness: { database: 'shop', sql: 'select 1' } });
+    expect(script.match(/psql /g)).toHaveLength(3);
+    expect(script.match(/psql -v VERBOSITY=sqlstate /g)).toHaveLength(3);
   });
 
   it('refuses a plugin source whose ObjectStore is missing in the sandbox', async () => {

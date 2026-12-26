@@ -146,6 +146,7 @@ It prints one JSON result per check and exits with 1 if any failed. `--catalog-o
 |---|---|
 | `restore not ready within … (last phase: …) (…)` | the second bracket is the last error of the restore itself, if its container ended with one. Otherwise `kubectl -n kubernanny-restore-test logs -l cnpg.io/cluster` while it runs (raise `timeoutMinutes` to have time); often credentials, the endpoint, or `serverName` |
 | `job kn-cat-… failed: …` | the reason is the container's last error or what kept it from starting: no `barman-cloud` in the image, wrong credentials, or the bucket is not reachable from the sandbox (NetworkPolicy) |
+| `job kn-rc-…-verify failed: verify: ERROR: 42P01` | a query failed, usually `freshness.sql`; look the code up in PostgreSQL's [error codes](https://www.postgresql.org/docs/current/errcodes-appendix.html) (`42P01`: no such table). The text is left out, since it can quote your data |
 | `CNPG reports a backup at …, but the newest in the object store ended …` | the Cluster and the sandbox point at different paths, or a lifecycle rule deletes backups |
 | `the restored databases contain no tables` | the restore reached an empty point (an old base backup, `recoverTo: backup-end` before the first data), or the data lives in the `postgres` database, which is skipped |
 | `left behind: PersistentVolumeClaim/…` | a finalizer that does not finish (storage driver); delete it by hand (`kubectl -n kubernanny-restore-test get pvc`) |

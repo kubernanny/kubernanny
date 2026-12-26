@@ -363,15 +363,16 @@ export function verifyScript(target: RestoreTarget): string {
     'from pg_class c join pg_namespace n on n.oid = c.relnamespace ' +
     "where c.relkind in ('r', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_toast%'";
   const lines = [
+    // An error as its code only: its text can quote a value of the database, and it ends up in a notification.
     'set -eu',
-    `dbs=$(psql -At -d postgres -c "select datname from pg_database where datallowconn and not datistemplate and datname <> 'postgres' order by 1")`,
+    `dbs=$(psql -v VERBOSITY=sqlstate -At -d postgres -c "select datname from pg_database where datallowconn and not datistemplate and datname <> 'postgres' order by 1")`,
     'for db in $dbs; do',
-    `  psql -At -d "$db" -c "${perDb}"`,
+    `  psql -v VERBOSITY=sqlstate -At -d "$db" -c "${perDb}"`,
     'done',
   ];
   if (target.freshness) {
     const sql = `select json_build_object('freshness', (${target.freshness.sql.replace(/;\s*$/, '')})::timestamptz)`;
-    lines.push(`psql -At -d ${shellQuote(target.freshness.database)} -c ${shellQuote(sql)}`);
+    lines.push(`psql -v VERBOSITY=sqlstate -At -d ${shellQuote(target.freshness.database)} -c ${shellQuote(sql)}`);
   }
   lines.push(`echo ${END_MARKER}`);
   return lines.join('\n');
