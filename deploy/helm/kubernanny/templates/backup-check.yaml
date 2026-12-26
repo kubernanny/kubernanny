@@ -119,9 +119,14 @@ spec:
           object.spec.template.spec.?securityContext.?seccompProfile.?type.orValue('') == 'RuntimeDefault' &&
           object.spec.template.spec.?volumes.orValue([]).all(v, has(v.emptyDir) || has(v.secret)) &&
           size(object.spec.template.spec.?initContainers.orValue([])) == 0 &&
-          size(object.spec.template.spec.?ephemeralContainers.orValue([])) == 0
+          size(object.spec.template.spec.?ephemeralContainers.orValue([])) == 0 &&
+          object.spec.template.spec.?securityContext.?seLinuxOptions == optional.none() &&
+          object.spec.template.spec.?securityContext.?appArmorProfile == optional.none() &&
+          object.spec.template.spec.?securityContext.?windowsOptions == optional.none() &&
+          size(object.spec.template.spec.?securityContext.?sysctls.orValue([])) == 0 &&
+          size(object.spec.template.?metadata.?annotations.orValue({})) == 0
         )
-      message: a Job of a restore check has no ServiceAccount token, host access, init containers or volumes but emptyDir and Secrets
+      message: a Job of a restore check has no ServiceAccount token, host access, init containers, annotations or volumes but emptyDir and Secrets
       reason: Forbidden
     - expression: >-
         request.operation == 'DELETE' || object.spec.template.spec.containers.all(c,
@@ -132,8 +137,13 @@ spec:
           c.?securityContext.?procMount.orValue('Default') == 'Default' &&
           c.?securityContext.?capabilities.?add.orValue([]).size() == 0 &&
           'ALL' in c.?securityContext.?capabilities.?drop.orValue([]) &&
-          c.?ports.orValue([]).size() == 0)
-      message: a container of a restore check runs without privileges, capabilities and ports
+          c.?ports.orValue([]).size() == 0 &&
+          c.?securityContext.?seLinuxOptions == optional.none() &&
+          c.?securityContext.?appArmorProfile == optional.none() &&
+          c.?securityContext.?windowsOptions == optional.none() &&
+          [c.?livenessProbe, c.?readinessProbe, c.?startupProbe].all(p, p == optional.none()) &&
+          c.?lifecycle == optional.none())
+      message: a container of a restore check runs without privileges, capabilities, ports, probes and hooks
       reason: Forbidden
 {{- else }}
     # A restored database never archives: it cannot write to the backups it came from.
@@ -143,6 +153,17 @@ spec:
           size(object.spec.?plugins.orValue([])) == 0 && has(object.spec.bootstrap.recovery)
         )
       message: a Cluster of a restore check is one instance restored from a backup, without backups or plugins of its own
+      reason: Forbidden
+    # What would give its pods another identity, other Secrets or less isolation. The agent sends none of it.
+    - expression: >-
+        request.operation == 'DELETE' || (
+          object.spec.?serviceAccountTemplate == optional.none() &&
+          object.spec.?projectedVolumeTemplate == optional.none() &&
+          size(object.spec.?env.orValue([])) == 0 && size(object.spec.?envFrom.orValue([])) == 0 &&
+          object.spec.?managed == optional.none() &&
+          object.spec.?seccompProfile.?type.orValue('RuntimeDefault') == 'RuntimeDefault'
+        )
+      message: a Cluster of a restore check has no ServiceAccount template, projected volumes, environment, managed roles or services, or other seccomp profile
       reason: Forbidden
 {{- end }}
 ---

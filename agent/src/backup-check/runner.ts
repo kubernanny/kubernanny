@@ -186,7 +186,8 @@ export function reasonInLog(log: string): string | undefined {
         return { text: line, error: /\b(error|fatal|exception)\b/i.test(line) };
       }
     });
-  return (lines.filter((l) => l.error).pop() ?? lines.pop())?.text;
+  const text = (lines.filter((l) => l.error).pop() ?? lines.pop())?.text;
+  return text?.replace(/:\/\/[^/\s@]+@/g, '://…@');
 }
 
 /**
