@@ -17,6 +17,7 @@ metadata:
   labels:
     {{- include "kubernanny.labels" . | nindent 4 }}
     kubernanny.io/restore-sandbox: "true"
+    pod-security.kubernetes.io/enforce: baseline
 ---
 {{- end }}
 # Everything the restore check may change, and only here: recovery clusters
@@ -155,15 +156,21 @@ spec:
       message: a Cluster of a restore check is one instance restored from a backup, without backups or plugins of its own
       reason: Forbidden
     # What would give its pods another identity, other Secrets or less isolation. The agent sends none of it.
+    # Annotations too: CNPG's cnpg.io/podPatch changes anything in the pod.
     - expression: >-
         request.operation == 'DELETE' || (
+          size(object.metadata.?annotations.orValue({})) == 0 &&
+          size(object.spec.?inheritedMetadata.?annotations.orValue({})) == 0 &&
+          object.spec.?serviceAccountName.orValue('') == '' &&
+          object.spec.?podSecurityContext == optional.none() &&
+          object.spec.?securityContext == optional.none() &&
           object.spec.?serviceAccountTemplate == optional.none() &&
           object.spec.?projectedVolumeTemplate == optional.none() &&
           size(object.spec.?env.orValue([])) == 0 && size(object.spec.?envFrom.orValue([])) == 0 &&
           object.spec.?managed == optional.none() &&
           object.spec.?seccompProfile.?type.orValue('RuntimeDefault') == 'RuntimeDefault'
         )
-      message: a Cluster of a restore check has no ServiceAccount template, projected volumes, environment, managed roles or services, or other seccomp profile
+      message: a Cluster of a restore check has no annotations, ServiceAccount or security context of its own, projected volumes, environment, managed roles or services, or other seccomp profile
       reason: Forbidden
 {{- end }}
 ---
