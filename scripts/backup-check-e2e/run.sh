@@ -71,8 +71,8 @@ job() { # <namespace> <managed-by> <pod-extra>
  "containers":[{"name":"c","image":"registry.invalid/c","securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}}}
 EOF
 }
-cluster() { # <spec-extra>
-  echo '{"apiVersion":"postgresql.cnpg.io/v1","kind":"Cluster","metadata":{"generateName":"try-","namespace":"'$SANDBOX'","labels":{"app.kubernetes.io/managed-by":"kubernanny-backup-check"}},"spec":{"instances":1,"storage":{"size":"1Gi"}'"$1"'}}'
+cluster() { # <spec-extra> [metadata-extra]
+  echo '{"apiVersion":"postgresql.cnpg.io/v1","kind":"Cluster","metadata":{"generateName":"try-","namespace":"'$SANDBOX'","labels":{"app.kubernetes.io/managed-by":"kubernanny-backup-check"}'"${2:-}"'},"spec":{"instances":1,"storage":{"size":"1Gi"}'"$1"'}}'
 }
 RECOVERY=',"externalClusters":[{"name":"o","plugin":{"name":"barman-cloud.cloudnative-pg.io","parameters":{"barmanObjectName":"x"}}}],"bootstrap":{"recovery":{"source":"o"}}'
 as_agent() { k --as="$AGENT" create --dry-run=server -f - 2>&1; }
@@ -87,6 +87,9 @@ cluster "$RECOVERY" | as_agent >"$WORK/try.log" || fail "a restored Cluster is r
 cluster "$RECOVERY"',"serviceAccountTemplate":{"metadata":{"annotations":{"a":"b"}}}' | refused || fail "a restored Cluster with a ServiceAccount template is allowed"
 cluster "$RECOVERY"',"env":[{"name":"A","value":"b"}]' | refused || fail "a restored Cluster with an environment is allowed"
 job $SANDBOX kubernanny-backup-check ',"initContainers":[{"name":"i","image":"registry.invalid/i"}]' | refused || fail "a Job with an init container is allowed"
+cluster "$RECOVERY" ',"annotations":{"cnpg.io/podPatch":"[]"}' | refused || fail "a restored Cluster that patches its pods is allowed"
+cluster "$RECOVERY"',"inheritedMetadata":{"annotations":{"a":"b"}}' | refused || fail "a restored Cluster with annotations for its pods is allowed"
+cluster "$RECOVERY"',"podSecurityContext":{"runAsUser":0}' | refused || fail "a restored Cluster with its own security context is allowed"
 cluster '' | refused || fail "a Cluster that restores nothing is allowed"
 cluster "$RECOVERY"',"plugins":[{"name":"barman-cloud.cloudnative-pg.io","isWALArchiver":true,"parameters":{"barmanObjectName":"x"}}]' | refused ||
   fail "a restored Cluster that archives is allowed"

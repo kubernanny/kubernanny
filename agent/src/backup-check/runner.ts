@@ -171,6 +171,13 @@ function newestPod(pods: PodLike[] | null): PodLike | undefined {
     .pop();
 }
 
+/** Without the credentials of a URL (a password may hold `/` and `@`: up to the last `@`) and without signatures. */
+export function withoutCredentials(text: string): string {
+  return text
+    .replace(/:\/\/\S+@/g, '://…@')
+    .replace(/([?&][^=&\s]*(?:signature|credential|token|secret|password|key)[^=&\s]*=)[^&\s]+/gi, '$1…');
+}
+
 /** The line of a log that says what went wrong: the last error, else the last line. JSON logs (CNPG) give their message. */
 export function reasonInLog(log: string): string | undefined {
   const lines = log
@@ -187,7 +194,7 @@ export function reasonInLog(log: string): string | undefined {
       }
     });
   const text = (lines.filter((l) => l.error).pop() ?? lines.pop())?.text;
-  return text?.replace(/:\/\/[^/\s@]+@/g, '://…@');
+  return text && withoutCredentials(text);
 }
 
 /**
@@ -220,7 +227,7 @@ async function podProblem(
             .catch(() => ''));
         text = reasonInLog(log) ?? ended.reason;
       } else if (waiting?.reason && !STARTING.includes(waiting.reason)) {
-        text = [waiting.reason, waiting.message].filter(Boolean).join(': ');
+        text = withoutCredentials([waiting.reason, waiting.message].filter(Boolean).join(': '));
       }
       if (text) {
         return `${c.name}: ${text}`.slice(0, MAX_REASON);
@@ -401,7 +408,7 @@ export async function runRestoreCheck(
     result.ok = true;
   } catch (e) {
     result.ok = false;
-    result.error = e instanceof Error ? e.message : String(e);
+    result.error = withoutCredentials(e instanceof Error ? e.message : String(e));
     log(`${result.target}: ${result.error}`);
   } finally {
     if (created) {
@@ -531,7 +538,7 @@ export async function runCatalogCheck(
     result.ok = true;
   } catch (e) {
     result.ok = false;
-    result.error = e instanceof Error ? e.message : String(e);
+    result.error = withoutCredentials(e instanceof Error ? e.message : String(e));
     opts.log?.(`${result.target}: ${result.error}`);
   } finally {
     if (created) {

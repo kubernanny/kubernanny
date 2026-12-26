@@ -129,7 +129,7 @@ spec:
 # --- The sandbox: what the operator provides for the check ------------------
 apiVersion: v1
 kind: Namespace
-metadata: { name: kubernanny-restore-test }
+metadata: { name: kubernanny-restore-test, labels: { pod-security.kubernetes.io/enforce: baseline } }
 ---
 # Plugin source: an ObjectStore pointing at the same path. In a real cluster: READ-ONLY credentials.
 apiVersion: v1

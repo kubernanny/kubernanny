@@ -21,7 +21,7 @@ import {
   verifyJob,
   verifyScript,
 } from './plan';
-import { reasonInLog, RestoreKube, runCatalogCheck, runRestoreCheck } from './runner';
+import { reasonInLog, RestoreKube, runCatalogCheck, runRestoreCheck, withoutCredentials } from './runner';
 import { BackupCheckStatus, dueChecks, inWindow, minuteOfDay } from './schedule';
 
 const SANDBOX = 'kubernanny-restore-test';
@@ -678,6 +678,15 @@ describe('restore check: catalog', () => {
     expect(reasonInLog('')).toBeUndefined();
     expect(reasonInLog('ERROR: cannot reach https://user:secret@s3.example.com/backups')).toBe(
       'ERROR: cannot reach https://…@s3.example.com/backups',
+    );
+  });
+
+  it('leaves credentials out, whatever characters they hold', () => {
+    expect(withoutCredentials('GET https://me:a/b@c@s3.example.com/x failed')).toBe(
+      'GET https://…@s3.example.com/x failed',
+    );
+    expect(withoutCredentials('https://s3/x?X-Amz-Signature=abc&X-Amz-Credential=id&list-type=2')).toBe(
+      'https://s3/x?X-Amz-Signature=…&X-Amz-Credential=…&list-type=2',
     );
   });
 
