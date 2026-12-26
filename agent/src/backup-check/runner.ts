@@ -171,11 +171,28 @@ function newestPod(pods: PodLike[] | null): PodLike | undefined {
     .pop();
 }
 
-/** Without the credentials of a URL (a password may hold `/` and `@`: up to the last `@`) and without signatures. */
+const MAX_ERROR = 4096;
+
+/**
+ * Without what a URL may hold in secret: everything up to its last `@` (a password may hold `/` and `@`) and its
+ * whole query (signatures). By word and in one pass, since the text comes from another pod's log; cut first, and
+ * without the word the cut went through.
+ */
 export function withoutCredentials(text: string): string {
-  return text
-    .replace(/:\/\/\S+@/g, '://…@')
-    .replace(/([?&][^=&\s]*(?:signature|credential|token|secret|password|key)[^=&\s]*=)[^&\s]+/gi, '$1…');
+  const short = text.length > MAX_ERROR ? `${text.slice(0, text.lastIndexOf(' ', MAX_ERROR) + 1)}…` : text;
+  return short
+    .split(/(\s+)/)
+    .map((word) => {
+      const start = word.indexOf('://') + 3;
+      if (start < 3) {
+        return word;
+      }
+      const at = word.lastIndexOf('@');
+      const rest = at >= start ? `…${word.slice(at)}` : word.slice(start);
+      const query = rest.indexOf('?');
+      return word.slice(0, start) + (query < 0 ? rest : `${rest.slice(0, query)}?…`);
+    })
+    .join('');
 }
 
 /** The line of a log that says what went wrong: the last error, else the last line. JSON logs (CNPG) give their message. */
