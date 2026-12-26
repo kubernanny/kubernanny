@@ -690,6 +690,7 @@ describe('restore check: catalog', () => {
     );
     expect(withoutCredentials('https://s3/x?mail=a@b.example&X-Amz-Signature=abc')).toBe('https://…@b.example?…');
     expect(withoutCredentials('url: /bucket/obj?X-Amz-Signature=abc')).toBe('url: /bucket/obj?…');
+    expect(withoutCredentials('https://s3/x?token /x?sig%3Dabc')).toBe('https://s3/x?… /x?…');
     expect(withoutCredentials('really? user@example.com')).toBe('really? user@example.com');
   });
 
