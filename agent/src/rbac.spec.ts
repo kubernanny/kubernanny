@@ -323,6 +323,13 @@ describe('restore check prototype (backup-check)', () => {
     ]) {
       expect(template).toContain(`resources: [${resource}]`);
     }
+    // The Role alone would let it create any Job there; the policies hold it to its own (scripts/backup-check-e2e).
+    expect(template).toContain("== optional.of('kubernanny-backup-check')");
+    const jobsPolicy = readFileSync(
+      join(__dirname, '../../deploy/helm/kubernanny/templates/admission-policy.yaml'),
+      'utf8',
+    );
+    expect(jobsPolicy).toContain('request.namespace != {{ .Values.backupCheck.namespace | quote }}');
     for (const path of [
       '/clusters',
       '/jobs',

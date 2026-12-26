@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { KubeError } from '../kube/kube-client';
 import { BackupCheckModule, backupCheckState, BackupCheckView, evaluateBackupChecks } from './backup-check.check';
 import { loadBackupCheckConfig, mergeStatus, parseTargets } from './backup-check.service';
-import { CATALOG_END, judgeCatalog, parseCatalog } from './catalog';
+import { judgeCatalog, parseCatalog } from './catalog';
 import {
   archives,
   backupSource,
@@ -21,7 +21,7 @@ import {
   verifyJob,
   verifyScript,
 } from './plan';
-import { RestoreKube, runCatalogCheck, runRestoreCheck } from './runner';
+import { reasonInLog, RestoreKube, runCatalogCheck, runRestoreCheck } from './runner';
 import { BackupCheckStatus, dueChecks, inWindow, minuteOfDay } from './schedule';
 
 const SANDBOX = 'kubernanny-restore-test';
@@ -68,6 +68,8 @@ class FakeApi implements RestoreKube {
   verifyLog = `${JSON.stringify({ db: 'shop', tables: 2, rows: 6200, bytes: 9_000_000 })}\n${END_MARKER}\n`;
   /** Deleting a Cluster leaves its PVC behind (a stuck finalizer). */
   stuckPvc = false;
+  /** Every job fails, its pod with this status. */
+  failJobs?: unknown;
   private polls = 0;
   private uid = 0;
 
@@ -92,7 +94,11 @@ class FakeApi implements RestoreKube {
         path.includes(`/namespaces/${SANDBOX}/jobs/`) &&
         !(o.status as { succeeded?: number } | undefined)?.succeeded
       ) {
-        o.status = { succeeded: 1 };
+        o.status = this.failJobs
+          ? {
+              conditions: [{ type: 'Failed', status: 'True', message: 'Job has reached the specified backoff limit' }],
+            }
+          : { succeeded: 1 };
         const pod = `${o.metadata.name}-abcde`;
         this.objects.set(`/api/v1/namespaces/${SANDBOX}/pods/${pod}`, {
           metadata: {
@@ -100,6 +106,7 @@ class FakeApi implements RestoreKube {
             labels: { ...o.metadata.labels, 'job-name': o.metadata.name },
             creationTimestamp: '2026-12-02T10:00:00Z',
           },
+          ...(this.failJobs ? { status: this.failJobs } : {}),
         });
       }
     }
@@ -167,7 +174,7 @@ class FakeApi implements RestoreKube {
       { backup_id: '20261201T020000', status: 'DONE', end_time: 'Tue Dec  1 02:04:09 2026' },
       { backup_id: '20261202T020000', status: 'FAILED', end_time: 'Wed Dec  2 02:01:00 2026' },
     ],
-  })}\n${CATALOG_END}\n`;
+  })}\n`;
 
   text(path: string): Promise<string> {
     if (path.includes('/pods/kn-cat-')) {
@@ -534,7 +541,7 @@ describe('restore check: catalog', () => {
       { id: '20261201T020000', status: 'DONE', endedAt: '2026-12-01T02:04:09.000Z' },
       { id: '20261202T020000', status: 'FAILED', endedAt: '2026-12-02T02:01:00.000Z' },
     ]);
-    expect(parseCatalog('{"backups_list": []}')).toBeNull();
+    expect(parseCatalog('{"backups_list": []}')).toEqual([]);
   });
 
   it('judges the newest completed backup, its age and whether CNPG agrees', () => {
@@ -577,9 +584,12 @@ describe('restore check: catalog', () => {
       name: 'AWS_ACCESS_KEY_ID',
       valueFrom: { secretKeyRef: { name: 'api-backup-readonly', key: 'S3_ACCESS_KEY_ID' } },
     });
-    expect(pod.containers[0].command[2]).toContain(
-      `'--endpoint-url' 'https://s3.example.com' 's3://backups/cnpg/api/' 'api-pg'`,
-    );
+    expect(pod.containers[0].command.slice(-4)).toEqual([
+      '--endpoint-url',
+      'https://s3.example.com',
+      's3://backups/cnpg/api/',
+      'api-pg',
+    ]);
     for (const w of api.writes) {
       expect(w.path).toContain(`/namespaces/${SANDBOX}/`);
     }
@@ -610,7 +620,62 @@ describe('restore check: catalog', () => {
       spec: { template: { spec: { containers: { image: string; command: string[] }[] } } };
     };
     expect(job.spec.template.spec.containers[0].image).toBe('sidecar:1');
-    expect(job.spec.template.spec.containers[0].command[2]).toContain(`'s3://backups/shop/' 'shop-db-v2'`);
+    // The plugin's image has no shell: the command itself, not `sh -c`.
+    const command = job.spec.template.spec.containers[0].command;
+    expect(command[0]).toBe('barman-cloud-backup-list');
+    expect(command.slice(-2)).toEqual(['s3://backups/shop/', 'shop-db-v2']);
+  });
+
+  it('takes a list that was cut off for no list', () => {
+    const log = new FakeApi().catalogLog;
+    expect(parseCatalog(log.slice(0, log.lastIndexOf('{')))).toBeNull();
+    expect(parseCatalog('')).toBeNull();
+  });
+
+  const failing = async (status: unknown, podLog = ''): Promise<string | undefined> => {
+    const api = new FakeApi();
+    api.objects.set('/apis/postgresql.cnpg.io/v1/namespaces/default/clusters/api-pg', IN_TREE as Obj);
+    api.failJobs = status;
+    api.catalogLog = podLog;
+    const result = await runCatalogCheck(api, IN_TREE_TARGET, {
+      sandbox: SANDBOX,
+      timeoutMs: 5 * 60_000,
+      pollMs: 1000,
+      barmanImage: 'sidecar',
+      maxAgeHours: 48,
+      ...clock(),
+    });
+    expect(result).toMatchObject({ ok: false, leftovers: [] });
+    return result.error;
+  };
+
+  it('names what the failed container logged', async () => {
+    const error = await failing(
+      { containerStatuses: [{ name: 'catalog', state: { terminated: { exitCode: 4, reason: 'Error' } } }] },
+      'connecting\n2026-12-02 10:00:00,000 [1] ERROR: InvalidAccessKeyId\nbye\n',
+    );
+    expect(error).toContain('catalog: 2026-12-02 10:00:00,000 [1] ERROR: InvalidAccessKeyId');
+  });
+
+  it('names what kept the container from starting, and not that it is still starting', async () => {
+    expect(
+      await failing({
+        containerStatuses: [{ name: 'catalog', state: { waiting: { reason: 'ErrImagePull', message: 'not found' } } }],
+      }),
+    ).toContain('catalog: ErrImagePull: not found');
+    expect(
+      await failing({ containerStatuses: [{ name: 'catalog', state: { waiting: { reason: 'ContainerCreating' } } }] }),
+    ).toContain('backoff limit');
+  });
+
+  it('reads the reason out of CNPG and barman logs', () => {
+    expect(
+      reasonInLog(
+        '{"level":"error","msg":"Error while restoring a backup","error":"no target backup found"}\n{"level":"info","msg":"stopping"}',
+      ),
+    ).toBe('Error while restoring a backup: no target backup found');
+    expect(reasonInLog('one\ntwo\n')).toBe('two');
+    expect(reasonInLog('')).toBeUndefined();
   });
 
   it('refuses a plugin source whose ObjectStore is missing in the sandbox', async () => {

@@ -70,4 +70,91 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "kubernanny.name" . }}
     namespace: {{ .Release.Namespace }}
+{{- if and .Values.rbac.admissionPolicy.enabled (.Capabilities.APIVersions.Has "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy") }}
+{{- $agent := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "kubernanny.name" .) }}
+{{- $prefix := printf "%s-%s" .Release.Name (include "kubernanny.name" .) }}
+{{- /* Both sandbox policies: the agent only creates and deletes what carries the restore check's label. */ -}}
+{{- range $resource, $group := dict "jobs" "batch" "clusters" "postgresql.cnpg.io" }}
+---
+# What the agent may create in the sandbox of the restore check, beyond what the Role can say.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $prefix }}-restore-{{ $resource }}
+  labels:
+    {{- include "kubernanny.labels" $ | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [{{ $group }}]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [{{ $resource }}]
+  matchConditions:
+    - name: only-the-agent
+      expression: request.userInfo.username == {{ $agent | quote }}
+    - name: only-the-restore-sandbox
+      expression: request.namespace == {{ $ns | quote }}
+  variables:
+    - name: labels
+      expression: "request.operation == 'DELETE' ? oldObject.metadata.?labels.orValue({}) : object.metadata.?labels.orValue({})"
+  validations:
+    - expression: >-
+        request.operation in ['CREATE', 'DELETE'] &&
+        variables.labels[?'app.kubernetes.io/managed-by'] == optional.of('kubernanny-backup-check')
+      message: in the restore sandbox the Kubernanny agent may only create and delete what belongs to a restore check
+      reason: Forbidden
+{{- if eq $resource "jobs" }}
+    # As the agent builds them (agent/src/backup-check): no ServiceAccount of the namespace, nothing of the host, no
+    # privileges; Secrets of the sandbox only.
+    - expression: >-
+        request.operation == 'DELETE' || (
+          object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
+          object.spec.template.spec.?serviceAccountName.orValue('default') in ['', 'default'] &&
+          object.spec.template.spec.?hostNetwork.orValue(false) == false &&
+          object.spec.template.spec.?hostPID.orValue(false) == false &&
+          object.spec.template.spec.?hostIPC.orValue(false) == false &&
+          object.spec.template.spec.?securityContext.?runAsNonRoot.orValue(false) == true &&
+          object.spec.template.spec.?securityContext.?seccompProfile.?type.orValue('') == 'RuntimeDefault' &&
+          object.spec.template.spec.?volumes.orValue([]).all(v, has(v.emptyDir) || has(v.secret)) &&
+          size(object.spec.template.spec.?initContainers.orValue([])) == 0 &&
+          size(object.spec.template.spec.?ephemeralContainers.orValue([])) == 0
+        )
+      message: a Job of a restore check has no ServiceAccount token, host access, init containers or volumes but emptyDir and Secrets
+      reason: Forbidden
+    - expression: >-
+        request.operation == 'DELETE' || object.spec.template.spec.containers.all(c,
+          c.?securityContext.?privileged.orValue(false) == false &&
+          c.?securityContext.?allowPrivilegeEscalation.orValue(true) == false &&
+          c.?securityContext.?runAsNonRoot.orValue(true) == true &&
+          c.?securityContext.?seccompProfile.?type.orValue('RuntimeDefault') == 'RuntimeDefault' &&
+          c.?securityContext.?procMount.orValue('Default') == 'Default' &&
+          c.?securityContext.?capabilities.?add.orValue([]).size() == 0 &&
+          'ALL' in c.?securityContext.?capabilities.?drop.orValue([]) &&
+          c.?ports.orValue([]).size() == 0)
+      message: a container of a restore check runs without privileges, capabilities and ports
+      reason: Forbidden
+{{- else }}
+    # A restored database never archives: it cannot write to the backups it came from.
+    - expression: >-
+        request.operation == 'DELETE' || (
+          object.spec.instances == 1 && !has(object.spec.backup) &&
+          size(object.spec.?plugins.orValue([])) == 0 && has(object.spec.bootstrap.recovery)
+        )
+      message: a Cluster of a restore check is one instance restored from a backup, without backups or plugins of its own
+      reason: Forbidden
+{{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $prefix }}-restore-{{ $resource }}
+  labels:
+    {{- include "kubernanny.labels" $ | nindent 4 }}
+spec:
+  policyName: {{ $prefix }}-restore-{{ $resource }}
+  validationActions: [Deny]
+{{- end }}
+{{- end }}
 {{- end }}

@@ -2,7 +2,7 @@
 
 **Prototype, off by default.** Most tools tell you that a backup ran. The backup check tells you whether it **restores**: on a schedule, Kubernanny restores your CloudNativePG database from its backups into a namespace of its own, checks that the database starts and holds data, deletes everything again, and reports the result in the app and through your notification channels.
 
-It is a prototype: the code is tested against a simulated Kubernetes API, not yet in many real clusters. Try it on a test cluster first ([Trying it out](#trying-it-out)) and tell us what happens.
+It is a prototype: every change to it runs against real databases in a throwaway cluster (CloudNativePG 1.31, both kinds of backup, an S3 server: `scripts/backup-check-e2e/run.sh`), but few real installations use it yet. Try it on a test cluster first ([Trying it out](#trying-it-out)) and tell us what happens.
 
 ## Contents
 
@@ -23,8 +23,8 @@ Two stages per database, each on its own schedule:
 | | Catalog check | Restore |
 |---|---|---|
 | **What** | A short job runs `barman-cloud-backup-list` against your object store | A new CNPG `Cluster` is bootstrapped from your backups in the sandbox namespace, then a job connects to it |
-| **Proves** | the backups are in the store and readable with the credentials a restore would use; how old the newest completed one is; that CNPG's last successful backup (the Cluster's status, or the source's `ObjectStore` with the plugin) matches what is really in the store | the base backup and (by default) every archived WAL segment restore; PostgreSQL starts; every database has tables; optionally, how fresh the newest row is |
-| **Fails when** | no completed backup, the newest is older than `checks.backupMaxAgeHours` (26 h), or CNPG reports a backup more than an hour newer than anything in the store | the restore does not become ready in time, CNPG gives up, the verify job fails, a database has no tables, or something is left behind after cleanup |
+| **Proves** | the backups are in the store and readable with the credentials a restore would use; how old the newest completed one is; that CNPG's last successful backup (the Cluster's status, or the source's `ObjectStore` with the plugin) matches what is really in the store | the base backup and (by default) every archived WAL segment restore; PostgreSQL starts; the restored databases hold tables (each one's count is in the result); optionally, how fresh the newest row is |
+| **Fails when** | no completed backup, the newest is older than `checks.backupMaxAgeHours` (26 h), or CNPG reports a backup more than an hour newer than anything in the store | the restore does not become ready in time, CNPG gives up, the verify job fails, none of the restored databases has a table, or something is left behind after cleanup |
 | **Default interval** | every 24 h | every 168 h (weekly) |
 | **Cost** | seconds, a few MiB | the size of your database, see below |
 
@@ -42,7 +42,7 @@ The rules are in the code (`agent/src/backup-check/plan.ts`) and each has a test
 - **It always cleans up.** Every object it creates carries the label `app.kubernetes.io/managed-by=kubernanny-backup-check` and the run id. After every check, successful or not, it deletes them and waits until the cluster, the jobs, their pods and volumes are gone; anything still there fails the check and is named. Objects of a check that was cut off (the agent restarted mid-restore) are deleted in the first round after the agent starts again.
 - **It runs one check at a time, on one pod.** Only the pod in charge (the lease holder) runs checks.
 
-Permissions: a `Role` in the sandbox namespace only (create and delete CNPG Clusters and Jobs, list their pods and volumes, read their logs and `ObjectStore`s, its status ConfigMap), nothing cluster-wide beyond what the CNPG module already reads. `backupCheck.enabled: false` removes the Role and the namespace. [PERMISSIONS.md](PERMISSIONS.md).
+Permissions: a `Role` in the sandbox namespace only (create and delete CNPG Clusters and Jobs, list their pods and volumes, read their logs and `ObjectStore`s, its status ConfigMap), nothing cluster-wide beyond what the CNPG module already reads. `backupCheck.enabled: false` removes the Role and the namespace. On Kubernetes 1.30 and newer, two admission policies hold the agent to its own objects there: only Jobs and Clusters with the restore check's label, Jobs without a ServiceAccount token, host access or privileges, and Clusters that restore a backup and have none of their own. [PERMISSIONS.md](PERMISSIONS.md).
 
 ## What it costs
 
@@ -144,8 +144,8 @@ It prints one JSON result per check and exits with 1 if any failed. `--catalog-o
 
 | Result | Look at |
 |---|---|
-| `restore not ready within … (last phase: Setting up primary)` | `kubectl -n kubernanny-restore-test logs -l cnpg.io/cluster` while it runs (raise `timeoutMinutes` to have time); often credentials, the endpoint, or `serverName` |
-| `job kn-cat-… failed` | the job's pod log: no `barman-cloud` in the image, wrong credentials, or the bucket is not reachable from the sandbox (NetworkPolicy) |
+| `restore not ready within … (last phase: …) (…)` | the second bracket is the last error of the restore itself, if its container ended with one. Otherwise `kubectl -n kubernanny-restore-test logs -l cnpg.io/cluster` while it runs (raise `timeoutMinutes` to have time); often credentials, the endpoint, or `serverName` |
+| `job kn-cat-… failed: …` | the reason is the container's last error or what kept it from starting: no `barman-cloud` in the image, wrong credentials, or the bucket is not reachable from the sandbox (NetworkPolicy) |
 | `CNPG reports a backup at …, but the newest in the object store ended …` | the Cluster and the sandbox point at different paths, or a lifecycle rule deletes backups |
 | `the restored databases contain no tables` | the restore reached an empty point (an old base backup, `recoverTo: backup-end` before the first data), or the data lives in the `postgres` database, which is skipped |
 | `left behind: PersistentVolumeClaim/…` | a finalizer that does not finish (storage driver); delete it by hand (`kubectl -n kubernanny-restore-test get pvc`) |
@@ -154,6 +154,6 @@ It prints one JSON result per check and exits with 1 if any failed. `--catalog-o
 ## Limits of the prototype
 
 - CloudNativePG only, S3-compatible object stores only. Longhorn volumes, Velero and etcd snapshots are not restored (yet).
-- Verified against a simulated API; the format of `barman-cloud-backup-list --format json` and the presence of `barman-cloud` in a given image are assumptions until they ran in your cluster.
+- Verified with CloudNativePG 1.31, the barman-cloud plugin 0.16 and one S3 server (RustFS), with small databases. Other object stores, private images and large databases are yours to try first; an in-tree source needs `barman-cloud` in its image.
 - Volume snapshot backups (`method: volumeSnapshot`) are not supported.
 - One check at a time: many large databases with short intervals can queue up behind each other.
