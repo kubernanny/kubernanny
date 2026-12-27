@@ -329,7 +329,7 @@ describe('standard alerts from the inventory', () => {
     status: { phase },
   });
 
-  it('warns when the requests do not fit the cluster without its largest node (KubeMemoryOvercommit)', () => {
+  it('warns when the requests do not fit the cluster without its largest node (KubeCPUOvercommit)', () => {
     // 4 + 4 + 8 cores; without the 8-core node 8 remain. 9 cores requested do not fit, finished pods do not count.
     const i = inv({
       nodes: [node('a', '1', '4', '16Gi'), node('b', '2', '4', '16Gi'), node('c', '3', '8', '32Gi')] as never,
@@ -337,9 +337,52 @@ describe('standard alerts from the inventory', () => {
     });
     const { issues, matches } = evaluateOvercommit(overcommit(i));
     expect(issues.map((x) => [x.id, x.severity, render(x.title, 'en')])).toEqual([
-      ['standard-alerts/overcommit/cpu', 'warning', 'CPU requests: the cluster cannot lose its largest node (113 %)'],
+      ['standard-alerts/overcommit/cpu', 'warning', 'CPU requests: the cluster cannot lose c (113 %)'],
     ]);
     expect(matches).toEqual([{ issueId: 'standard-alerts/overcommit/cpu', alerts: ['KubeCPUOvercommit'], labels: {} }]);
+  });
+
+  const owned = (cpu: string, nodeName: string, kind: string, apiVersion: string) => ({
+    metadata: { name: `${kind}-${nodeName}`, ownerReferences: [{ kind, apiVersion, name: 'o', uid: 'u' }] },
+    spec: { nodeName, containers: [{ name: 'c', image: 'x', resources: { requests: { cpu, memory: '0' } } }] },
+    status: { phase: 'Running' },
+  });
+
+  it('does not move the pods bound to the failed node: DaemonSets, static pods, Longhorn instance managers', () => {
+    // 4 + 4 + 8 cores, without c 8 remain. 7 cores move; c's 3 bound cores go with it.
+    const nodes = [node('a', '1', '4', '16Gi'), node('b', '2', '4', '16Gi'), node('c', '3', '8', '32Gi')];
+    const bound = [
+      owned('1', 'c', 'DaemonSet', 'apps/v1'),
+      owned('1', 'c', 'Node', 'v1'),
+      owned('1', 'c', 'InstanceManager', 'longhorn.io/v1beta2'),
+    ];
+    const i = inv({ nodes: nodes as never, pods: [pod('7', '1Gi'), ...bound] as never });
+    const [cpu] = overcommit(i);
+    expect([cpu.node, cpu.requested, cpu.remaining]).toEqual(['c', 7, 8]);
+    expect(evaluateOvercommit(overcommit(i)).issues).toEqual([]);
+
+    // A kind of the same name from another API group is no proof: it counts as moving.
+    const foreign = inv({
+      nodes: nodes as never,
+      pods: [pod('7', '1Gi'), owned('3', 'c', 'InstanceManager', 'example.com/v1')] as never,
+    });
+    expect(evaluateOvercommit(overcommit(foreign)).issues.map((x) => render(x.title, 'en'))).toEqual([
+      'CPU requests: the cluster cannot lose c (125 %)',
+    ]);
+  });
+
+  it('tries every node: the largest is not always the one whose loss hurts most', () => {
+    // a 4 cores, b 4, c 5, with 3 cores bound to c. Losing c leaves 8 for the 7 that move: fits.
+    // Losing a leaves 9, but nothing is bound to a, so all 10 must fit there: they do not.
+    const i = inv({
+      nodes: [node('a', '1', '4', '16Gi'), node('b', '2', '4', '16Gi'), node('c', '3', '5', '32Gi')] as never,
+      pods: [pod('7', '1Gi'), owned('3', 'c', 'DaemonSet', 'apps/v1')] as never,
+    });
+    const [cpu] = overcommit(i);
+    expect([cpu.node, cpu.requested, cpu.remaining]).toEqual(['a', 10, 9]);
+    expect(evaluateOvercommit(overcommit(i)).issues.map((x) => render(x.title, 'en'))).toEqual([
+      'CPU requests: the cluster cannot lose a (111 %)',
+    ]);
   });
 
   it('never reports overcommit for a single node: there is nothing to fail over to', () => {

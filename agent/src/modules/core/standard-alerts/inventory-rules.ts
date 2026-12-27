@@ -9,68 +9,108 @@ import type { AlertMatch } from './alertmanager-dedupe';
 
 const ID = 'standard-alerts';
 
-/** Requests against what the cluster can still offer after losing its largest node. */
+/** Requests against what the cluster can still offer after losing the node that hurts most. */
 export interface Overcommit {
   resource: 'cpu' | 'memory';
-  /** Sum of the requests of all pods that are Pending or Running (cores, bytes). */
+  /** Requests that must find room on the other nodes when `node` is gone (cores, bytes). */
   requested: number;
-  /** Sum of the nodes' allocatable. */
-  allocatable: number;
-  /** The largest single node's allocatable. */
-  largest: number;
+  /** What the other nodes offer: the sum of their allocatable. */
+  remaining: number;
+  /** The node whose loss leaves the least headroom. */
+  node: string;
   nodes: number;
 }
 
 /** Pods that hold their requests: everything not finished (kube-state-metrics' Pending|Running, as the mixin's recording rule counts). */
 const holdsResources = (phase: string | undefined) => phase !== 'Succeeded' && phase !== 'Failed';
 
+/**
+ * Pods that belong to their node and go away with it instead of moving: DaemonSet pods,
+ * static pods (their mirror pod is owned by the Node) and Longhorn's instance managers,
+ * one per node. Counting them as if they moved makes every cluster look overcommitted:
+ * each node's apiserver, etcd and CNI would seem to need room twice.
+ */
+const BOUND_TO_NODE: Readonly<Record<string, (apiVersion: string) => boolean>> = {
+  DaemonSet: (v) => v.startsWith('apps/'),
+  Node: (v) => v === 'v1',
+  InstanceManager: (v) => v.startsWith('longhorn.io/'),
+};
+
+type Pod = Inventory['pods'][number];
+
+export function boundToNode(p: Pod): boolean {
+  return (p.metadata.ownerReferences ?? []).some(
+    (r) => Object.hasOwn(BOUND_TO_NODE, r.kind) && BOUND_TO_NODE[r.kind](r.apiVersion ?? ''),
+  );
+}
+
+const requests = (p: Pod, resource: 'cpu' | 'memory') =>
+  (p.spec?.containers ?? []).reduce((sum, c) => sum + parseQuantity(c.resources?.requests?.[resource]), 0);
+
+/**
+ * For each node in turn: what the pods would request of the others if it failed. The pods
+ * bound to the failed node leave with it; everything else, Pending pods included, needs
+ * room on the rest. Reported for the node whose loss is worst, which need not be the largest.
+ */
 export function overcommit(inv: Inventory): Overcommit[] {
   return (['cpu', 'memory'] as const).map((resource) => {
-    const capacities = inv.nodes.map((n) => parseQuantity(n.status?.allocatable?.[resource]));
+    const capacity = new Map(inv.nodes.map((n) => [n.metadata.name, parseQuantity(n.status?.allocatable?.[resource])]));
+    const total = [...capacity.values()].reduce((a, b) => a + b, 0);
     let requested = 0;
+    const bound = new Map<string, number>();
     for (const p of inv.pods) {
       if (!holdsResources(p.status?.phase)) {
         continue;
       }
-      for (const c of p.spec?.containers ?? []) {
-        requested += parseQuantity(c.resources?.requests?.[resource]);
+      const r = requests(p, resource);
+      requested += r;
+      const node = p.spec?.nodeName;
+      if (node && boundToNode(p)) {
+        bound.set(node, (bound.get(node) ?? 0) + r);
       }
     }
-    return {
-      resource,
-      requested,
-      allocatable: capacities.reduce((a, b) => a + b, 0),
-      largest: Math.max(0, ...capacities),
-      nodes: capacities.length,
-    };
+    let worst: Overcommit = { resource, requested, remaining: total, node: '', nodes: capacity.size };
+    for (const [node, own] of capacity) {
+      const candidate = { ...worst, node, requested: requested - (bound.get(node) ?? 0), remaining: total - own };
+      if (!worst.node || headroom(candidate) < headroom(worst)) {
+        worst = candidate;
+      }
+    }
+    return worst;
   });
 }
 
-/** What remains when the largest node is gone. */
-export const spare = (o: Overcommit) => o.allocatable - o.largest;
+/** What is left over on the other nodes; with nothing left at all, the worst there is. */
+const headroom = (o: Overcommit) => (o.remaining > 0 ? o.remaining - o.requested : -Infinity);
+
+/** Requests as a share of what the other nodes offer, in percent; undefined when there is nothing to fail over to. */
+export function failoverShare(o: Overcommit): number | undefined {
+  return o.nodes > 1 && o.remaining > 0 ? Math.round((o.requested / o.remaining) * 100) : undefined;
+}
 
 /**
  * KubeCPUOvercommit / KubeMemoryOvercommit (kubernetes-mixin, warning, for 10m):
  *   sum(requests) - (sum(allocatable) - max(allocatable)) > 0 and (sum(allocatable) - max(allocatable)) > 0
- * The cluster cannot lose its largest node: the pods running there would not fit on the others.
+ * The cluster cannot lose a node: the pods running there would not fit on the others.
+ * Stricter about what has to move than upstream: pods bound to the failed node (DaemonSets,
+ * static pods, Longhorn instance managers) leave with it, and every node is tried, not only the largest.
  * Requests only change with deployments, so the instantaneous value stands in for the `for`.
  */
 export function evaluateOvercommit(values: Overcommit[]): { issues: Issue[]; matches: AlertMatch[] } {
   const issues: Issue[] = [];
   const matches: AlertMatch[] = [];
   for (const o of values) {
-    const rest = spare(o);
-    if (rest <= 0 || o.requested <= rest) {
+    const pct = failoverShare(o);
+    if (pct === undefined || o.requested <= o.remaining) {
       continue;
     }
     const id = `${ID}/overcommit/${o.resource}`;
-    const pct = Math.round((o.requested / rest) * 100);
     issues.push({
       id,
       check: ID,
       severity: 'warning',
-      title: t(o.resource === 'cpu' ? 'std.overcommit.cpuTitle' : 'std.overcommit.memoryTitle', { pct }),
-      cause: t('std.overcommit.cause', { pct }),
+      title: t(o.resource === 'cpu' ? 'std.overcommit.cpuTitle' : 'std.overcommit.memoryTitle', { pct, node: o.node }),
+      cause: t('std.overcommit.cause', { pct, node: o.node }),
       actions: [],
     });
     matches.push({

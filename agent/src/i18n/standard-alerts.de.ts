@@ -140,12 +140,12 @@ export const standardAlertsDe = {
   'std.prometheusCompactions.cause':
     'Die Kompaktierung scheitert seit Stunden. Die Daten wachsen dann ungebremst, bis die Platte voll ist. Meist ist das Volume voll oder ein Block beschädigt; das Log von Prometheus nennt ihn.',
 
-  'std.overcommit.cpuTitle': (p: { pct: number }) =>
-    `CPU-Requests: Ausfall des größten Nodes nicht verkraftbar (${p.pct} %)`,
-  'std.overcommit.memoryTitle': (p: { pct: number }) =>
-    `Speicher-Requests: Ausfall des größten Nodes nicht verkraftbar (${p.pct} %)`,
-  'std.overcommit.cause': (p: { pct: number }) =>
-    `Die Pods fordern ${p.pct} % dessen an, was die übrigen Nodes ohne den größten bieten. Fällt er aus oder startet er neu, finden nicht alle seine Pods anderswo Platz und bleiben Pending. Requests senken, die keiner braucht, oder einen Node ergänzen.`,
+  'std.overcommit.cpuTitle': (p: { pct: number; node: string }) =>
+    `CPU-Requests: Ausfall von ${p.node} nicht verkraftbar (${p.pct} %)`,
+  'std.overcommit.memoryTitle': (p: { pct: number; node: string }) =>
+    `Speicher-Requests: Ausfall von ${p.node} nicht verkraftbar (${p.pct} %)`,
+  'std.overcommit.cause': (p: { pct: number; node: string }) =>
+    `Ohne ${p.node} fordern die Pods, die umziehen müssten, ${p.pct} % dessen an, was die übrigen Nodes bieten. Fällt er aus oder startet er neu, finden nicht alle seine Pods anderswo Platz und bleiben Pending. DaemonSets, statische Pods und Longhorn-Instance-Manager zählen nicht mit: Sie verschwinden mit ihrem Node. Requests senken, die keiner braucht, oder einen Node ergänzen.`,
   'std.tooManyPods.title': (p: { node: string; n: number; max: number }) => `${p.node}: ${p.n} von ${p.max} Pods`,
   'std.tooManyPods.cause':
     'Der Node ist fast an seiner Pod-Grenze (maxPods des Kubelet); weitere Pods landen auf anderen Nodes oder bleiben Pending.',
@@ -170,8 +170,8 @@ export const standardAlertsDe = {
   'std.rule.fires': (p: { n: number }) => `feuert (${p.n})`,
   'std.rule.ok': 'in Ordnung',
   'std.stat.etcdPeerRtt': 'etcd-Laufzeit p99',
-  'std.stat.cpuWithoutLargest': 'CPU-Requests ohne größten Node',
-  'std.stat.memoryWithoutLargest': 'RAM-Requests ohne größten Node',
+  'std.stat.cpuWithoutNode': (p: { node: string }) => `CPU-Requests ohne ${p.node}`,
+  'std.stat.memoryWithoutNode': (p: { node: string }) => `RAM-Requests ohne ${p.node}`,
   'std.stat.rules': 'Regeln geprüft',
   'std.needsPrometheus': 'braucht Prometheus',
   'std.detail.peers': 'etcd-Laufzeiten zwischen Mitgliedern',
