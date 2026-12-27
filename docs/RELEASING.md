@@ -130,14 +130,11 @@ How the widgets work: [ARCHITECTURE.md, Widgets](ARCHITECTURE.md#widgets). For t
 
 ### Encryption
 
-The app implements end-to-end encryption itself (Noise with `@noble/*`, HPKE for push, [PROTOCOL.md](PROTOCOL.md)), so "Does your app use encryption?" is answered yes. The answer given in App Store Connect: standard encryption algorithms only; not available in France (deselected under Pricing and Availability). **Pending**: Apple has to approve the export compliance documentation. Until then App Store Connect asks for every build, and a TestFlight build shows "Missing Compliance" until it is answered. Once approved, add to `app/ios/App/App/Info.plist` (with the code Apple issues, if any) and commit:
+The app implements end-to-end encryption itself (Noise with `@noble/*`, HPKE for push, [PROTOCOL.md](PROTOCOL.md)), with published standard algorithms only (X25519, ChaCha20-Poly1305, BLAKE2b, HKDF, AES-GCM). For those Apple asks for one document, the French encryption declaration, and only when the app is sold in France ([Apple's table](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)). Kubernanny is not available there (deselected under Pricing and Availability), so no document is needed and `Info.plist` says so with `ITSAppUsesNonExemptEncryption` = `false`. Without that key App Store Connect asks for every build, and TestFlight shows "Missing Compliance".
 
-```xml
-<key>ITSAppUsesNonExemptEncryption</key>
-<true/>
-<key>ITSEncryptionExportComplianceCode</key>
-<string>…</string>
-```
+- `false` does not mean "no encryption" but "none that needs a document from us". It is a statement by the publisher: check it again when the app gets an algorithm of its own.
+- **Before making the app available in France**, upload the French declaration in App Store Connect, set the key to `true` and add the code Apple issues as `ITSEncryptionExportComplianceCode`.
+- The key only counts for builds uploaded with it. Older ones are answered by hand: TestFlight, "Manage" next to the build.
 
 ## Listing texts, review notes, screenshots
 
