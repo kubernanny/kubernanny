@@ -735,6 +735,26 @@ export const en = {
   'digest.episodeOpen': (p) => `${p.title} (${p.duration}, still open)`,
   'digest.episodeFlapping': (p) => `${p.title} (flapping: ${p.n} times in ${p.duration})`,
 
+  // ---------- Operating system of the nodes (end of support) ----------
+  'module.os-support.name': 'Operating system of the nodes',
+  'module.os-support.description': 'Whether the operating system of every node still gets security updates.',
+  'osSupport.ended.title': (p) => `${p.os} no longer gets updates`,
+  'osSupport.ending.title': (p) => `${p.os}: updates end in ${p.age}`,
+  'osSupport.cause.nodes': (p) => `Affected: ${p.nodes}${p.more > 0 ? ` and ${p.more} more` : ''}.`,
+  'osSupport.cause.ended': (p) => `There have been no free security updates for it since ${p.date}.`,
+  'osSupport.cause.ending': (p) => `Free security updates for it end on ${p.date}.`,
+  'osSupport.cause.next': (p) =>
+    `Move the nodes to a maintained version, e.g. ${p.next}, one after the other: drain, upgrade or reinstall, uncordon.`,
+  'osSupport.cause.newer':
+    'Move the nodes to a maintained version, one after the other: drain, upgrade or reinstall, uncordon.',
+  'osSupport.cause.extended': (p) =>
+    `With the vendor's extended support there are updates until ${p.date}. If you have it, you can mute this problem.`,
+  'osSupport.stat.eol': (p) => `${p.os}, updates until`,
+  'osSupport.stat.unknown': 'Cannot be judged',
+  'osSupport.date': (p) => p.date,
+  'osSupport.summary.ok': (p) => `Updates until at least ${p.date}`,
+  'osSupport.summary.unknown': 'Operating system not in the built-in list',
+
   // ---------- Kubernetes support (end of life) ----------
   'module.kubernetes-support.name': 'Kubernetes version',
   'module.kubernetes-support.description': 'Whether the Kubernetes version still gets security fixes.',
@@ -879,6 +899,8 @@ export const en = {
     'Reads the certificate the API server presents on connect. Expiring within 30 days is a warning, within 7 days critical. The scheduler and the controller manager each renew a lease in kube-system every few seconds; when that stops for 5 minutes and nothing gets done either, it is critical. Also APIs of other components that do not answer for 5 minutes, and namespaces being deleted for more than 15.',
   'explain.kubernetesSupport':
     'Compares your Kubernetes minor version with a built-in table of end-of-support dates from kubernetes.io. A warning from 60 days before the end. With Prometheus also deprecated APIs still in use that the next upgrade removes.',
+  'explain.osSupport':
+    'Compares the operating system each node reports to the Kubernetes API with a built-in table of support ends from endoflife.date. Warning from 60 days before the end. What counts is the end of free security updates; the agent cannot see whether you have extended support.',
   'explain.pods':
     'From the pods and workloads in the Kubernetes API, no Prometheus needed: containers in CrashLoopBackOff or with an image error (critical), pods Pending for more than 10 minutes, workloads without a ready replica, Jobs that failed, hang or do not start, containers that restart again and again. A crash loop counts until the container keeps running, and new pods get 5 minutes to start. Several pods of one workload are one issue.',
   'explain.pdb':

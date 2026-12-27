@@ -612,8 +612,19 @@ function buildDemoCluster(now: Date, scenario: DemoScenario = 'broken'): Map<str
         ],
         nodeInfo: {
           kubeletVersion: k8sVersion,
-          osImage: i === 1 ? 'AlmaLinux 10.0 (Purple Lion)' : 'Rocky Linux 10.0 (Red Quartz)',
-          kernelVersion: i === 1 ? '6.12.0-55.20.1.el10_0.x86_64' : '6.12.0-55.22.1.el10_0.x86_64',
+          // The broken cluster's worker was forgotten on a Debian whose updates ended in August 2026.
+          osImage:
+            broken && n.name === 'rke2-node-4'
+              ? 'Debian GNU/Linux 11 (bullseye)'
+              : i === 1
+                ? 'AlmaLinux 10.0 (Purple Lion)'
+                : 'Rocky Linux 10.0 (Red Quartz)',
+          kernelVersion:
+            broken && n.name === 'rke2-node-4'
+              ? '5.10.0-35-amd64'
+              : i === 1
+                ? '6.12.0-55.20.1.el10_0.x86_64'
+                : '6.12.0-55.22.1.el10_0.x86_64',
           containerRuntimeVersion: 'containerd://2.0.5-k3s1',
           architecture: 'amd64',
         },

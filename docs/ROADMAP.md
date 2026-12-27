@@ -4,7 +4,6 @@ Rough order. Nothing here is promised; issues and pull requests move things up.
 
 ## Checks
 
-- Kernel and OS end of life (needs a reliable source; osImage alone is not).
 - Expiring certificates of the control plane beyond the API server (not visible with the agent's access today).
 - More components mapped to OSV packages for the vulnerability lookup.
 

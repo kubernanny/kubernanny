@@ -175,7 +175,7 @@ Rules of thumb:
 - **Severity**: critical only when something is down or data is at risk now; `info` for hints that never colour the light.
 - A list of a CRD that is not installed returns `null`; treat that as "not installed", not as an error.
 
-Core checks of Kubernetes itself work the same way: subclasses of `CoreCheck`, one file each in `modules/core/` (plus `kubernetes-support/`, `security/`, `vulnerabilities/` for the larger ones), listed in `CORE_CHECKS` in `modules/core/index.ts`.
+Core checks of Kubernetes itself work the same way: subclasses of `CoreCheck`, one file each in `modules/core/` (plus `kubernetes-support/`, `os-support/`, `security/`, `vulnerabilities/` for the larger ones), listed in `CORE_CHECKS` in `modules/core/index.ts`.
 
 ## Texts and languages
 

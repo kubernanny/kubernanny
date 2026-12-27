@@ -84,6 +84,7 @@ A module's reads are granted only while the module is not in `checks.disabled`. 
 | `etcd` | etcd | yes | get, list `k3s.cattle.io/etcdsnapshotfiles`: age of the newest etcd snapshot (k3s, RKE2) | `logs` |  | `checks.disabled: [etcd]`: not run; removes its RBAC rules, its issues |
 | `apiserver` | API server | yes | nothing of its own (the inventory) |  |  | `checks.disabled: [apiserver]`: not run; removes its issues |
 | `kubernetes-support` | Kubernetes version | yes | nothing of its own (the inventory) |  |  | `checks.disabled: [kubernetes-support]`: not run; removes its issues |
+| `os-support` | Operating system of the nodes | yes | nothing of its own (the inventory) |  |  | `checks.disabled: [os-support]`: not run; removes its issues |
 | `pods` | Workloads | yes | nothing of its own (the inventory) | `restart`, `logs`, `job-rerun`, `job-delete`, `cleanup-pods`, `force-delete-terminating`, `config-change-hint` |  | `checks.disabled: [pods]`: not run; removes the permissions of `cleanup-pods`, `config-change-hint`, `force-delete-terminating`, `job-delete`, `job-rerun`, its issues |
 | `routes` | Addresses | yes | get, list `cert-manager.io/certificates`: whether an expiring certificate is one cert-manager already reports |  |  | `checks.disabled: [routes]`: not run; removes its RBAC rules, its issues |
 | `pdb` | Disruption budgets | yes | get, list `policy/poddisruptionbudgets`: budgets that allow no disruption and block node drains |  |  | `checks.disabled: [pdb]`: not run; removes its RBAC rules, its issues |
