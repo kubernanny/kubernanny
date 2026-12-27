@@ -18,6 +18,7 @@ export const EXPLANATIONS: Record<string, { key: MessageKey; anchor: string }> =
   etcd: { key: 'explain.etcd', anchor: 'etcd-etcd' },
   apiserver: { key: 'explain.apiserver', anchor: 'api-server-apiserver' },
   'kubernetes-support': { key: 'explain.kubernetesSupport', anchor: 'kubernetes-version-kubernetes-support' },
+  'os-support': { key: 'explain.osSupport', anchor: 'operating-system-of-the-nodes-os-support' },
   pods: { key: 'explain.pods', anchor: 'workloads-pods' },
   pdb: { key: 'explain.pdb', anchor: 'disruption-budgets-pdb' },
   hpa: { key: 'explain.hpa', anchor: 'autoscalers-hpa' },

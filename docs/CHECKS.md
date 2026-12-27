@@ -158,6 +158,23 @@ The cause names the oldest maintained newer minor ("one minor version at a time"
 
 **Deprecated APIs in use.** With Prometheus, the module also reads the API server's own `apiserver_requested_deprecated_apis` (1 for every deprecated API something asked for since the API server last started, with the release that removes it). One issue per removing release: a **warning** for the next minor, since that upgrade breaks whatever still asks for them, a **hint** for later ones. Issue id `kubernetes-support/deprecated-apis/<release>`. The metric does not say who asked; the cause points to the API server's audit log. The number is a stat on the module's sheet; without Prometheus this part is left out.
 
+### Operating system of the nodes (`os-support`)
+
+Compares the `osImage` every node reports with a built-in table of the distributions' support ends (from [endoflife.date](https://endoflife.date), refreshed at every image build like the Kubernetes dates). No extra permission, no network access. One issue per operating system version, naming its nodes: `os-support/<distribution>-<version>`, e.g. `os-support/debian-11`.
+
+| Situation | Severity |
+|---|---|
+| 120 to 61 days before the end of updates | hint |
+| 60 days before the end or less | warning |
+| past the end | warning |
+| system or version not in the table | nothing, counted as "cannot be judged" |
+
+- What counts is the end of **free security updates**: for Debian that is the end of LTS, for Ubuntu the five years of standard support. Extended support (Ubuntu Pro, RHEL ELS, SUSE LTSS, …) cannot be seen from the cluster, so the cause names its end date and the issue can be muted.
+- Recognised: AlmaLinux, Alpine, Amazon Linux, CentOS and CentOS Stream, Debian, Fedora, openSUSE Leap, Oracle Linux, RHEL, Rocky Linux, SLES, Ubuntu.
+- For Enterprise Linux only the major version counts: an old minor release (9.2) still shows as maintained, although fixes only go into the newest one.
+- Not judged on purpose: systems that update themselves as a whole or have no published end dates (Talos, Flatcar, Bottlerocket, Fedora CoreOS, RHEL CoreOS, Container-Optimized OS), and Raspbian, which does not get all of Debian's LTS updates.
+- The kernel is not checked: distributions backport fixes, so its version says nothing about them.
+
 ### Security posture (`security`)
 
 From the pod specs the run already reads; no extra RBAC, nothing leaves the cluster. One issue per finding type and namespace. System namespaces (`kube-system`, `longhorn-system`, … plus `checks.systemNamespaces`) are skipped; recognised host-level components (Longhorn, Node Exporter, CNIs, kured, …) are exempt from the first three. Details: [SECURITY-CHECKS.md](SECURITY-CHECKS.md).

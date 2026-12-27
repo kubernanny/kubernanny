@@ -816,6 +816,29 @@ export const de = {
   'digest.episodeFlapping': (p: { title: string; duration: string; n: number }) =>
     `${p.title} (flattert: ${p.n}-mal in ${p.duration})`,
 
+  // ---------- Betriebssystem der Nodes (Supportende) ----------
+  'module.os-support.name': 'Betriebssystem der Nodes',
+  'module.os-support.description': 'Ob das Betriebssystem jedes Nodes noch Sicherheitsupdates bekommt.',
+  'osSupport.ended.title': (p: { os: string }) => `${p.os} bekommt keine Updates mehr`,
+  'osSupport.ending.title': (p: { os: string; age: string }) => `${p.os}: Updates enden in ${p.age}`,
+  'osSupport.cause.nodes': (p: { nodes: string; more: number }) =>
+    `Betroffen: ${p.nodes}${p.more > 0 ? ` und ${p.more} weitere` : ''}.`,
+  'osSupport.cause.ended': (p: { date: string }) =>
+    `Seit dem ${deDate(p.date)} gibt es dafür keine kostenlosen Sicherheitsupdates mehr.`,
+  'osSupport.cause.ending': (p: { date: string }) =>
+    `Kostenlose Sicherheitsupdates gibt es dafür nur noch bis zum ${deDate(p.date)}.`,
+  'osSupport.cause.next': (p: { next: string }) =>
+    `Stelle die Nodes nacheinander auf eine gepflegte Version um, z. B. ${p.next}: Node leeren, aktualisieren oder neu aufsetzen, wieder freigeben.`,
+  'osSupport.cause.newer':
+    'Stelle die Nodes nacheinander auf eine gepflegte Version um: Node leeren, aktualisieren oder neu aufsetzen, wieder freigeben.',
+  'osSupport.cause.extended': (p: { date: string }) =>
+    `Mit erweitertem Support des Herstellers gibt es Updates bis zum ${deDate(p.date)}. Hast du ihn, kannst du das Problem stummschalten.`,
+  'osSupport.stat.eol': (p: { os: string }) => `${p.os}, Updates bis`,
+  'osSupport.stat.unknown': 'Nicht beurteilbar',
+  'osSupport.date': (p: { date: string }) => deDate(p.date),
+  'osSupport.summary.ok': (p: { date: string }) => `Updates mindestens bis ${deDate(p.date)}`,
+  'osSupport.summary.unknown': 'Betriebssystem nicht in der eingebauten Liste',
+
   // ---------- Kubernetes support (end of life) ----------
   'module.kubernetes-support.name': 'Kubernetes-Version',
   'module.kubernetes-support.description': 'Ob die Kubernetes-Version noch Sicherheitsupdates bekommt.',
@@ -978,6 +1001,8 @@ export const de = {
     'Liest das Zertifikat, das der API-Server beim Verbindungsaufbau zeigt. Läuft es in 30 Tagen ab, ist das eine Warnung, in 7 Tagen kritisch. Scheduler und Controller-Manager erneuern alle paar Sekunden je eine Lease in kube-system; bleibt das 5 Minuten aus und arbeitet auch nichts mehr, ist das kritisch. Dazu fremde APIs, die 5 Minuten nicht antworten, und Namespaces, die länger als 15 Minuten gelöscht werden.',
   'explain.kubernetesSupport':
     'Vergleicht die Kubernetes-Minor-Version mit einer eingebauten Tabelle der Supportenden von kubernetes.io. Ab 60 Tagen vor dem Ende Warnung. Mit Prometheus zusätzlich veraltete APIs, die noch abgefragt werden und mit dem nächsten Upgrade wegfallen.',
+  'explain.osSupport':
+    'Vergleicht das Betriebssystem, das jeder Node der Kubernetes-API meldet, mit einer eingebauten Tabelle der Supportenden von endoflife.date. Ab 60 Tagen vor dem Ende Warnung. Es zählt das Ende der kostenlosen Sicherheitsupdates; ob du erweiterten Support gebucht hast, sieht der Agent nicht.',
   'explain.pods':
     'Aus den Pods und Workloads der Kubernetes-API, ohne Prometheus: Container in CrashLoopBackOff oder mit Image-Fehler (kritisch), Pods länger als 10 Minuten Pending, Workloads ohne bereite Replika, fehlgeschlagene, hängende oder ausbleibende Jobs, Container mit immer neuen Neustarts. Eine Absturzschleife zählt, bis der Container durchläuft, und neue Pods haben 5 Minuten zum Starten. Mehrere Pods eines Workloads sind ein Problem.',
   'explain.pdb':
