@@ -2,6 +2,24 @@
 
 Agent, chart and relay. The apps in the App Store and on Google Play have their own release notes (`fastlane/release-notes/`).
 
+## [0.11.0](https://github.com/kubernanny/kubernanny/compare/v0.10.0...v0.11.0) (2026-12-27)
+
+
+### Added
+
+* **agent:** warn when a node's operating system no longer gets updates ([19eb6b1](https://github.com/kubernanny/kubernanny/commit/19eb6b17e9540851facfb6ed49e1982afb864a6b))
+
+
+### Fixed
+
+* **agent:** bound and widen the redaction of error texts ([f3eef02](https://github.com/kubernanny/kubernanny/commit/f3eef025863fb3acf42dc20f91a204737d391cbc))
+* **agent:** close ways around the restore sandbox's policies ([957433a](https://github.com/kubernanny/kubernanny/commit/957433a842190d3c92cca63722ece4817cfa014a))
+* **agent:** hold the restore sandbox tighter and keep data out of errors ([317a946](https://github.com/kubernanny/kubernanny/commit/317a946a56ac1b6e7266796445ee2df616e9b92f))
+* **agent:** make the backup check work in a real cluster ([8e5dcc9](https://github.com/kubernanny/kubernanny/commit/8e5dcc98b0b49996386ec4dfd4d1701740046dcd))
+* **agent:** no late CronJob when the clocks go back ([d0377ab](https://github.com/kubernanny/kubernanny/commit/d0377ab79363b5d2f8b3d9f92bc4d88763bf2029))
+* **agent:** redact queries with an @ and of a path alone ([be9db14](https://github.com/kubernanny/kubernanny/commit/be9db145fd74cbae2a64512ee6f4f395486f08b6))
+* **agent:** redact whatever follows a question mark in a word ([226657b](https://github.com/kubernanny/kubernanny/commit/226657b88287fffe1a8ab83b7ef3c078e33d3b03))
+
 ## [0.10.0](https://github.com/kubernanny/kubernanny/compare/v0.9.0...v0.10.0) (2026-12-25)
 
 
