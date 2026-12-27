@@ -14,9 +14,9 @@ import {
   evaluateOvercommit,
   evaluatePodCapacity,
   evaluateVersions,
+  failoverShare,
   Overcommit,
   overcommit,
-  spare,
 } from './inventory-rules';
 import { Area, ETCD_PEER_RTT_WARNING_S, Finding, label, Names, PROM_RULES, PromRule, WorkloadRef } from './rules';
 
@@ -276,16 +276,18 @@ function ruleRows(states: RuleState[], issues: Issue[]): DetailRow[] {
 }
 
 function overcommitStats(values: Overcommit[]): Stat[] {
-  return values
-    .filter((o) => o.nodes > 1 && spare(o) > 0)
-    .map((o) => {
-      const share = Math.round((o.requested / spare(o)) * 100);
-      return {
-        label: t(o.resource === 'cpu' ? 'std.stat.cpuWithoutLargest' : 'std.stat.memoryWithoutLargest'),
-        value: `${share} %`,
-        tone: share > 100 ? ('warning' as const) : ('ok' as const),
-      };
-    });
+  return values.flatMap((o) => {
+    const share = failoverShare(o);
+    return share === undefined
+      ? []
+      : [
+          {
+            label: t(o.resource === 'cpu' ? 'std.stat.cpuWithoutNode' : 'std.stat.memoryWithoutNode', { node: o.node }),
+            value: `${share} %`,
+            tone: share > 100 ? ('warning' as const) : ('ok' as const),
+          },
+        ];
+  });
 }
 
 /**

@@ -128,10 +128,10 @@ export const standardAlertsEn: Catalog = {
   'std.prometheusCompactions.cause':
     'Compaction has been failing for hours. The data then grows unchecked until the disk is full. Usually the volume is full or a block is damaged; the Prometheus log names it.',
 
-  'std.overcommit.cpuTitle': (p) => `CPU requests: the cluster cannot lose its largest node (${p.pct} %)`,
-  'std.overcommit.memoryTitle': (p) => `Memory requests: the cluster cannot lose its largest node (${p.pct} %)`,
+  'std.overcommit.cpuTitle': (p) => `CPU requests: the cluster cannot lose ${p.node} (${p.pct} %)`,
+  'std.overcommit.memoryTitle': (p) => `Memory requests: the cluster cannot lose ${p.node} (${p.pct} %)`,
   'std.overcommit.cause': (p) =>
-    `Pods request ${p.pct} % of what the other nodes offer without the largest one. When it fails or reboots, not all of its pods find room elsewhere and they stay Pending. Lower requests nobody needs, or add a node.`,
+    `Without ${p.node}, the pods that would have to move request ${p.pct} % of what the other nodes offer. When it fails or reboots, not all of its pods find room elsewhere and they stay Pending. DaemonSets, static pods and Longhorn instance managers are not counted: they go away with their node. Lower requests nobody needs, or add a node.`,
   'std.tooManyPods.title': (p) => `${p.node}: ${p.n} of ${p.max} pods`,
   'std.tooManyPods.cause':
     "The node is close to its pod limit (the kubelet's maxPods); more pods go to other nodes or stay Pending.",
@@ -155,8 +155,8 @@ export const standardAlertsEn: Catalog = {
   'std.rule.fires': (p) => `fires (${p.n})`,
   'std.rule.ok': 'fine',
   'std.stat.etcdPeerRtt': 'etcd round trip p99',
-  'std.stat.cpuWithoutLargest': 'CPU requests without largest node',
-  'std.stat.memoryWithoutLargest': 'RAM requests without largest node',
+  'std.stat.cpuWithoutNode': (p) => `CPU requests without ${p.node}`,
+  'std.stat.memoryWithoutNode': (p) => `RAM requests without ${p.node}`,
   'std.stat.rules': 'Rules checked',
   'std.needsPrometheus': 'needs Prometheus',
   'std.detail.peers': 'etcd round trips between members',
