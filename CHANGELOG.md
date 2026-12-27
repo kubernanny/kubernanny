@@ -2,6 +2,13 @@
 
 Agent, chart and relay. The apps in the App Store and on Google Play have their own release notes (`fastlane/release-notes/`).
 
+## [0.11.1](https://github.com/kubernanny/kubernanny/compare/v0.11.0...v0.11.1) (2026-12-27)
+
+
+### Fixed
+
+* **agent:** count only the pods that move when a node fails ([e015170](https://github.com/kubernanny/kubernanny/commit/e015170a917b853683f9b86122f847e19727868f))
+
 ## [0.11.0](https://github.com/kubernanny/kubernanny/compare/v0.10.0...v0.11.0) (2026-12-27)
 
 
