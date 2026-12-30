@@ -210,6 +210,23 @@ describe('backups view', () => {
     expect(view.orphaned).toEqual({ kind: 'longhorn', volumes: 2, backups: 3 });
   });
 
+  it('says when etcd snapshots exist only on the nodes', () => {
+    const view = de(
+      buildBackups(
+        {
+          etcdSnapshots: [
+            { metadata: { name: 's1' }, spec: { nodeName: 'n1' }, status: { creationTime: ago(3), readyToUse: true } },
+          ],
+        },
+        NOW,
+        26,
+      ),
+    );
+    expect(view.rows.map((r) => [r.id, r.state, r.note])).toEqual([
+      ['etcd', 'warning', 'Nur auf den Nodes, keine Kopie in S3'],
+    ]);
+  });
+
   it('has no etcd row without snapshot data, and calls an empty snapshot list a warning', () => {
     expect(buildBackups({}, NOW, 26)).toEqual({ maxAgeHours: 26, rows: [], targets: [], unprotected: [] });
     expect(buildBackups({ etcdSnapshots: [] }, NOW, 26).rows).toMatchObject([

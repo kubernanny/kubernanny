@@ -1,5 +1,6 @@
 /** Texts of the standard alerts (`modules/core/standard-alerts`), spread into the German catalog. No em or en dashes. */
 const dec = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+const n1 = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const standardAlertsDe = {
   'module.standardAlerts.name': 'Standard-Alarme',
@@ -127,6 +128,16 @@ export const standardAlertsDe = {
   'std.dnsForwardBroken.title': 'DNS: alle Upstream-Resolver gelten als ausgefallen',
   'std.dnsForwardBroken.cause':
     'Die Health-Checks von CoreDNS erreichen keinen der Resolver aus der Corefile. Externe Namen lösen dann nur noch zufällig auf. Netzwerk und Firewall der Nodes nach außen (Port 53) und die Resolver selbst prüfen.',
+  'std.cnpgArchiveLag.title': (p: { cluster: string }) => `WAL-Archivierung von ${p.cluster} hängt hinterher`,
+  'std.cnpgArchiveLag.stalled': (p: { n: number; age: string }) =>
+    `Seit ${p.age} ist nichts mehr im Archiv angekommen, obwohl ${n1(p.n, 'WAL-Segment wartet', 'WAL-Segmente warten')}. Geht die Datenbank jetzt verloren, fehlt alles seitdem. Logs des Primary ansehen und prüfen, ob das Backup-Ziel erreichbar ist.`,
+  'std.cnpgArchiveLag.never': (p: { n: number; minutes: number }) =>
+    `Im Archiv ist noch nie etwas angekommen, obwohl seit ${p.minutes} min ${n1(p.n, 'WAL-Segment wartet', 'WAL-Segmente warten')}. Logs des Primary ansehen und prüfen, ob das Backup-Ziel erreichbar ist.`,
+  'std.cnpgArchiveLag.backlog': (p: { n: number; minutes: number }) =>
+    `Seit ${p.minutes} min warten durchgehend mindestens ${p.n} WAL-Segmente, und es werden nicht weniger: Die Datenbank schreibt schneller, als hochgeladen wird. Geht sie jetzt verloren, fehlt dieser Teil. Hilft oft: maxParallel in der WAL-Konfiguration des Backups erhöhen.`,
+  'std.cnpgArchiveLag.explain':
+    'CloudNativePG legt jedes fertige WAL-Segment ins Backup-Archiv; damit lässt sich die Datenbank auf jeden Zeitpunkt zurückholen. Gewarnt wird, wenn 15 Minuten lang Segmente warten und keines ankommt, oder wenn mindestens 64 warten und es nicht weniger werden. Eine Datenbank ohne Schreibzugriffe erzeugt keine Segmente und alarmiert deshalb nicht. Quelle sind die Metriken von CloudNativePG in deinem Prometheus.',
+
   'std.prometheusConfig.title': 'Prometheus kann seine Konfiguration nicht laden',
   'std.prometheusConfig.cause':
     'Das letzte Neuladen ist gescheitert; Prometheus läuft mit der vorigen Konfiguration weiter, Änderungen (neue Scrape-Ziele, Regeln) wirken nicht. Das Log von Prometheus nennt den Fehler.',
@@ -159,12 +170,14 @@ export const standardAlertsDe = {
   'std.reason.noPrometheus': 'braucht Prometheus',
   'std.detail.notApplying': 'Trifft hier nicht zu',
   'std.absent.raid': 'kein Software-RAID (md) auf den Nodes',
+  'std.absent.cnpg': 'keine Metriken von CloudNativePG (nicht installiert oder kein PodMonitor)',
   'std.absent.quota': 'keine ResourceQuotas angelegt',
   'std.absent.kubeletCert': 'Kubelet meldet seine Zertifikate nicht (z. B. RKE2, k3s)',
   'std.reason.notApplicable': 'kein Alertmanager',
   'std.area.etcd': 'etcd',
   'std.area.nodes': 'Nodes',
   'std.area.kubernetes': 'Kubernetes',
+  'std.area.databases': 'Datenbanken',
   'std.area.dns': 'DNS',
   'std.area.prometheus': 'Prometheus',
   'std.rule.fires': (p: { n: number }) => `feuert (${p.n})`,

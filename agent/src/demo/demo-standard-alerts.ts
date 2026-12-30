@@ -5,7 +5,8 @@
  * (where Alertmanager fires etcdMemberCommunicationSlow for the same pair, so
  * the demo shows the two merged), shop-api-pg runs against its CPU limit of one
  * core in `warning` and `broken` (cpu-throttled), and CoreDNS answers 4.2 %
- * SERVFAIL in `broken`.
+ * SERVFAIL in `broken`, where uploads of infisical-pg's WAL also hang without an
+ * error, so CNPG still calls archiving fine (cnpg-archive-lag).
  * Matched by the exact query strings of the rule table, so no other module's
  * query is answered from here. Node RAID, kubelet certificate rotation and
  * resource quotas do not exist in the demo: those rules show as not checked.
@@ -72,7 +73,21 @@ function answers(scenario: Scenario): Record<string, Sample[] | Record<string, S
     { metric: { namespace: 'infisical', pod: 'infisical-pg-1', container: 'postgres' }, value: 0.01 },
     { metric: { namespace: 'discourse', pod: 'discourse-pg-1', container: 'postgres' }, value: hour ? 0.12 : 0.04 },
   ];
+  // Seconds since the last archived segment; shop-api-pg idles, which is no fault.
+  const wal = (value: (stuck: boolean, idle: boolean) => number): Sample[] =>
+    ['default/shop-api-pg-1', 'infisical/infisical-pg-1', 'discourse/discourse-pg-1'].map((k) => {
+      const [namespace, pod] = k.split('/');
+      return {
+        metric: { namespace: namespace!, pod: pod! },
+        value: value(scenario === 'broken' && pod === 'infisical-pg-1', pod === 'shop-api-pg-1'),
+      };
+    });
   return {
+    'cnpg-archive-lag': {
+      main: wal((stuck, idle) => (stuck ? 47 * 60 : idle ? 5200 : 140)),
+      waiting: wal((stuck) => (stuck ? 9 : 0)),
+      growth: wal((stuck) => (stuck ? 3 : 0)),
+    },
     'etcd-peer-rtt': { main: peers(false), now: peers(true) },
     'etcd-fsync': etcd(() => 0.0042),
     'etcd-commit': etcd(() => 0.0061),

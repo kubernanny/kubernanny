@@ -72,6 +72,13 @@ describe('demo scenarios', () => {
     expect(s.issues.find((i) => i.id === 'standard-alerts/dns-errors/coredns')?.severity).toBe('critical');
   });
 
+  it('broken has a database whose WAL waits although CNPG calls archiving fine', async () => {
+    const s = await run('broken');
+    const lag = s.issues.find((i) => i.id === 'standard-alerts/cnpg-archive-lag/infisical/infisical-pg');
+    expect(lag).toMatchObject({ severity: 'warning', actions: [] });
+    expect(lag?.cause).toContain('Seit 47 min');
+  });
+
   it('broken is red', async () => {
     expect((await run('broken')).light).toBe('red');
   });

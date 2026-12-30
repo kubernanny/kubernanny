@@ -6,6 +6,7 @@ import { emptyInventory } from '../inventory/inventory';
 import { de } from '../testing/i18n';
 import {
   cronJobClaims,
+  type EtcdSnapshot,
   evaluateApiServerCertificate,
   evaluateEtcdSnapshots,
   evaluateHpas,
@@ -145,9 +146,37 @@ describe('etcd snapshots', () => {
     spec: { nodeName: 'n1' },
     status: { creationTime: hoursAgo(h), readyToUse: true, ...extra },
   });
+  const inS3 = (h: number, extra: object = {}) => ({
+    ...snap(h, extra),
+    spec: { nodeName: 's3', location: 's3://b/etcd', s3: {} },
+  });
+  const ids = (snapshots: EtcdSnapshot[]) => evaluateEtcdSnapshots(snapshots, NOW, 26).map((i) => i.id);
+
+  it('warns when every usable snapshot lies on a node', () => {
+    const [issue, ...rest] = de(evaluateEtcdSnapshots([snap(3), snap(15)], NOW, 26));
+    expect(rest).toEqual([]);
+    expect(issue).toMatchObject({
+      id: 'etcd/snapshot-local',
+      severity: 'warning',
+      title: 'etcd-Snapshots liegen nur auf den Nodes',
+    });
+    expect(ids([snap(3), inS3(3)])).toEqual([]);
+    // One usable copy outside is enough, a location without the s3 object counts too.
+    expect(ids([snap(3), { ...snap(9), spec: { location: 's3://b/etcd/x' } }])).toEqual([]);
+  });
+
+  it('names the error when uploads to S3 fail, and reports a failed upload only once', () => {
+    const failed = { readyToUse: false, error: { message: 'access denied' } };
+    const [issue] = de(evaluateEtcdSnapshots([snap(3), inS3(4, failed)], NOW, 26));
+    expect(issue!.id).toBe('etcd/snapshot-local');
+    expect(issue!.cause).toContain('access denied');
+    expect(ids([snap(4), inS3(3, failed)])).toEqual(['etcd/snapshot-failed']);
+    // Nothing usable at all is the age check's case.
+    expect(ids([inS3(3, failed)])).toEqual(['etcd/snapshot-failed', 'etcd/snapshot-age']);
+  });
 
   it('is quiet with a fresh snapshot and warns, then alarms, as it ages', () => {
-    expect(de(evaluateEtcdSnapshots([snap(3), snap(15)], NOW, 26))).toEqual([]);
+    expect(de(evaluateEtcdSnapshots([snap(3), inS3(15)], NOW, 26))).toEqual([]);
     expect(de(evaluateEtcdSnapshots([snap(30)], NOW, 26))[0]).toMatchObject({
       severity: 'warning',
       title: 'Letzter gültiger etcd-Snapshot vor 30 h',
@@ -158,7 +187,7 @@ describe('etcd snapshots', () => {
   it('reports a failed newest snapshot and a cluster without any', () => {
     const ids = de(
       evaluateEtcdSnapshots(
-        [snap(1, { readyToUse: false, error: { message: 'S3 access denied' } }), snap(13)],
+        [inS3(1, { readyToUse: false, error: { message: 'S3 access denied' } }), snap(13)],
         NOW,
         26,
       ),

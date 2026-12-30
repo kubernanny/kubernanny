@@ -211,7 +211,8 @@ export function upgradeCheck(
   );
 
   // 8. etcd healthy, with a fresh snapshot to go back to.
-  const etcd = open.filter((i) => i.id.startsWith('etcd/'));
+  // Snapshots on the nodes alone are enough for that: the way back from an upgrade needs no copy outside.
+  const etcd = open.filter((i) => i.id.startsWith('etcd/') && i.id !== 'etcd/snapshot-local');
   items.push(
     etcd.length > 0
       ? {

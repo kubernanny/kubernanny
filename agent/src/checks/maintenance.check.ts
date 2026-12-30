@@ -179,6 +179,15 @@ export interface EtcdSnapshot {
   status?: { creationTime?: string; readyToUse?: boolean; size?: string; error?: { message?: string; time?: string } };
 }
 
+const usableSnapshot = (s: EtcdSnapshot) => s.status?.readyToUse !== false && !s.status?.error;
+const inS3 = (s: EtcdSnapshot) => Boolean(s.spec?.s3) || /^s3:/i.test(s.spec?.location ?? '');
+
+/** There are usable snapshots, and every one of them lies on a node: they are lost together with the nodes. */
+export function etcdSnapshotsOnlyLocal(snapshots: EtcdSnapshot[]): boolean {
+  const usable = snapshots.filter(usableSnapshot);
+  return usable.length > 0 && !usable.some(inS3);
+}
+
 /** RKE2 and k3s take etcd snapshots on a schedule (default every 12 h) and record each as an ETCDSnapshotFile. */
 export function evaluateEtcdSnapshots(snapshots: EtcdSnapshot[], now: Date, maxAgeHours: number): Issue[] {
   if (snapshots.length === 0) {
@@ -195,7 +204,7 @@ export function evaluateEtcdSnapshots(snapshots: EtcdSnapshot[], now: Date, maxA
   }
   const time = (s: EtcdSnapshot) => Date.parse(s.status?.creationTime ?? s.metadata.creationTimestamp ?? '');
   const sorted = [...snapshots].sort((a, b) => time(b) - time(a));
-  const lastGood = sorted.find((s) => s.status?.readyToUse !== false && !s.status?.error);
+  const lastGood = sorted.find(usableSnapshot);
   const newest = sorted[0];
   const issues: Issue[] = [];
   if (newest.status?.error) {
@@ -220,6 +229,20 @@ export function evaluateEtcdSnapshots(snapshots: EtcdSnapshot[], now: Date, maxA
       severity: age > 2 * maxAgeHours * 3_600_000 ? 'critical' : 'warning',
       title: lastGood ? t('etcdSnapshots.age.title', { age: ageText(age) }) : t('etcdSnapshots.noValid.title'),
       cause: t('etcdSnapshots.age.cause'),
+      actions: [],
+    });
+  }
+  // A failed newest upload to S3 is reported above already: one cause, one issue.
+  if (etcdSnapshotsOnlyLocal(snapshots) && !(newest.status?.error && inS3(newest))) {
+    const failedUpload = sorted.find((s) => inS3(s) && s.status?.error);
+    issues.push({
+      id: 'etcd/snapshot-local',
+      check: 'etcd',
+      severity: 'warning',
+      title: t('etcdSnapshots.onlyLocal.title'),
+      cause: failedUpload
+        ? t('etcdSnapshots.onlyLocal.failedUpload', { message: failedUpload.status?.error?.message })
+        : t('etcdSnapshots.onlyLocal.cause'),
       actions: [],
     });
   }

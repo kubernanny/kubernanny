@@ -8,6 +8,7 @@ import { CnpgCluster, hasBackup } from '../checks/cnpg.check';
 import { LonghornVolume } from '../checks/longhorn.check';
 import {
   EtcdSnapshot,
+  etcdSnapshotsOnlyLocal,
   groupLonghornBackups,
   LonghornBackup,
   LonghornBackupTarget,
@@ -263,6 +264,9 @@ function etcdRow(snapshots: EtcdSnapshot[], now: number, maxAgeHours: number): B
   if (sorted[0]?.status?.error) {
     state = worse(state, 'warning');
     note = t('backups.note.lastFailed');
+  } else if (state === 'ok' && etcdSnapshotsOnlyLocal(snapshots)) {
+    state = 'warning';
+    note = t('backups.note.onlyLocal');
   }
   const where = lastGood ?? sorted[0];
   const target: BackupTarget | null = where

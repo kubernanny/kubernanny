@@ -12,7 +12,7 @@ import type { ModuleView, RunData } from '../../types';
 import { dedupeAlerts, recordAlertMatches, recordFiringAlerts } from './alertmanager-dedupe';
 import { evaluateOvercommit, evaluateVersions, overcommit } from './inventory-rules';
 import { PROM_RULES } from './rules';
-import { runPromRules } from './standard-alerts.check';
+import { runPromRules, StandardAlertsCheck } from './standard-alerts.check';
 
 const node = (name: string, ip: string, cpu = '4', memory = '16Gi', kubelet = 'v1.36.6+rke2r1') => ({
   metadata: { name },
@@ -319,6 +319,87 @@ describe('CPU throttling (cpu-throttled)', () => {
     expect(render(noReason.issues[0]!.cause, 'en')).toMatch(
       /kubernanny\.io\/accept on api names cpu-throttled without a reason, so it still counts\./,
     );
+  });
+});
+
+describe('CloudNativePG WAL archive (cnpg-archive-lag)', () => {
+  const r = rule('cnpg-archive-lag');
+  const world = inv({
+    jobs: [],
+    pods: ['pg-1', 'pg-2'].map((name) => ({
+      metadata: {
+        name,
+        namespace: 'shop',
+        ownerReferences: [{ apiVersion: 'postgresql.cnpg.io/v1', kind: 'Cluster', name: 'pg', controller: true }],
+      },
+    })) as never,
+  });
+  const at = (value: number | undefined, pod: string) =>
+    value === undefined ? [] : [{ metric: { namespace: 'shop', pod }, value }];
+  /** Seconds since the last archived segment, segments that waited all the time, their change over the window. */
+  async function issues(seconds: number, waiting?: number, growth?: number, pod = 'pg-1') {
+    const { prom } = fakeProm([...r.needs], {
+      [r.query]: at(seconds, pod),
+      [r.extra!.waiting!]: at(waiting, pod),
+      [r.extra!.growth!]: at(growth, pod),
+    });
+    return (await runPromRules(prom, world, { alertmanager: false }, [r])).issues;
+  }
+
+  it('is quiet for an idle database, however long ago the last segment was', async () => {
+    expect(await issues(9 * 3600, 0, 0)).toEqual([]);
+    // A database nobody ever wrote to, and one that has not run for the whole window.
+    expect(await issues(-1, 0, 0)).toEqual([]);
+    expect(await issues(9 * 3600)).toEqual([]);
+  });
+
+  it('is quiet while segments wait but others arrive', async () => {
+    expect(await issues(40, 3, 1)).toEqual([]);
+    expect(await issues(900, 3, 1)).toEqual([]);
+  });
+
+  it('warns when segments wait and none arrives, once per cluster and without actions', async () => {
+    const [issue, ...rest] = await issues(47 * 60, 9, 3);
+    expect(rest).toEqual([]);
+    expect(issue).toMatchObject({ id: 'standard-alerts/cnpg-archive-lag/shop/pg', severity: 'warning', actions: [] });
+    expect(render(issue!.title, 'en')).toBe('WAL archiving of shop/pg is falling behind');
+    expect(render(issue!.cause, 'en')).toMatch(
+      /^Nothing has reached the archive for 47 min, although 9 WAL segments are waiting\./,
+    );
+    expect(render((await issues(-1, 1, 0))[0]!.cause, 'en')).toMatch(
+      /^Nothing has ever reached the archive, although 1 WAL segment has been waiting for 15 min\./,
+    );
+  });
+
+  it('warns about a large backlog, unless it gets smaller', async () => {
+    expect(await issues(5, 63, 10)).toEqual([]);
+    expect(render((await issues(5, 64, 0))[0]!.cause, 'en')).toMatch(/^At least 64 WAL segments have been waiting/);
+    expect(await issues(5, 500, -20)).toEqual([]);
+  });
+
+  it('says nothing for a pod that is gone', async () => {
+    expect(await issues(3600, 9, 0, 'pg-9')).toEqual([]);
+  });
+
+  it('leaves failed archiving to the CloudNativePG module, and hibernated clusters alone', async () => {
+    const { prom } = fakeProm([...r.needs], {
+      [r.query]: at(3600, 'pg-1'),
+      [r.extra!.waiting!]: at(9, 'pg-1'),
+    });
+    const ids = async (cluster: object) =>
+      (
+        await new StandardAlertsCheck().run(
+          { inv: world, prom, config: {}, now: new Date(), data: { cnpgClusters: [cluster] } } as never,
+          () => true,
+        )
+      ).issues
+        .map((i) => i.id)
+        .filter((id) => id.includes('cnpg'));
+    const metadata = { name: 'pg', namespace: 'shop' };
+    const archiving = (status: string) => ({ conditions: [{ type: 'ContinuousArchiving', status }] });
+    expect(await ids({ metadata, status: archiving('True') })).toEqual(['standard-alerts/cnpg-archive-lag/shop/pg']);
+    expect(await ids({ metadata, status: archiving('False') })).toEqual([]);
+    expect(await ids({ metadata: { ...metadata, annotations: { 'cnpg.io/hibernation': 'on' } } })).toEqual([]);
   });
 });
 
