@@ -95,6 +95,11 @@ export const de = {
   'etcdSnapshots.failed.cause': (p: { node?: string; location: string; message?: string }) =>
     `${p.node ?? ''} ${p.location}: ${p.message ?? 'Fehler'}`.trim(),
   'etcdSnapshots.local': '(lokal)',
+  'etcdSnapshots.onlyLocal.title': 'etcd-Snapshots liegen nur auf den Nodes',
+  'etcdSnapshots.onlyLocal.cause':
+    'Kein Snapshot liegt in S3. Gehen die Nodes verloren, sind die Snapshots mit weg, und der Cluster lässt sich nicht wiederherstellen. In der Konfiguration von RKE2 oder k3s etcd-s3 einrichten. Kopien, die du selbst woandershin legst, sieht Kubernanny nicht.',
+  'etcdSnapshots.onlyLocal.failedUpload': (p: { message?: string }) =>
+    `Kein Snapshot liegt brauchbar in S3, das Hochladen schlägt fehl: ${p.message ?? 'Fehler'}. Gehen die Nodes verloren, sind die Snapshots mit weg.`,
   'etcdSnapshots.age.title': (p: { age: string }) => `Letzter gültiger etcd-Snapshot vor ${p.age}`,
   'etcdSnapshots.noValid.title': 'Kein gültiger etcd-Snapshot',
   'etcdSnapshots.age.cause':
@@ -996,7 +1001,7 @@ export const de = {
   'explain.nodeClocks':
     'Abweichung der Uhr jedes Nodes von seiner Zeitquelle, von node-exporter über Prometheus. Ab 0,5 s Warnung, ab 5 s kritisch; dazu eine Warnung, wenn der Kernel die Uhr seit 5 Minuten als nicht synchronisiert meldet.',
   'explain.etcd':
-    'Prüft die etcd-Pods in kube-system: fällt ein Mitglied aus, ist das eine Warnung, fehlt das Quorum, ist es kritisch. Auf RKE2 und k3s zusätzlich die etcd-Snapshots: keiner, fehlgeschlagen oder älter als 26 h.',
+    'Prüft die etcd-Pods in kube-system: fällt ein Mitglied aus, ist das eine Warnung, fehlt das Quorum, ist es kritisch. Auf RKE2 und k3s zusätzlich die etcd-Snapshots: keiner, fehlgeschlagen, älter als 26 h oder nur auf den Nodes statt auch in S3.',
   'explain.apiserver':
     'Liest das Zertifikat, das der API-Server beim Verbindungsaufbau zeigt. Läuft es in 30 Tagen ab, ist das eine Warnung, in 7 Tagen kritisch. Scheduler und Controller-Manager erneuern alle paar Sekunden je eine Lease in kube-system; bleibt das 5 Minuten aus und arbeitet auch nichts mehr, ist das kritisch. Dazu fremde APIs, die 5 Minuten nicht antworten, und Namespaces, die länger als 15 Minuten gelöscht werden.',
   'explain.kubernetesSupport':
@@ -1223,6 +1228,7 @@ export const de = {
   'backups.note.none': 'Noch kein erfolgreiches Backup',
   'backups.note.overdue': (p: { hours: number }) => `Älter als ${p.hours} h`,
   'backups.note.archiving': 'WAL-Archivierung schlägt fehl',
+  'backups.note.onlyLocal': 'Nur auf den Nodes, keine Kopie in S3',
   'backups.note.lastFailed': 'Der letzte Lauf ist fehlgeschlagen',
   'backups.note.targetUnreachable': 'Backup-Ziel nicht erreichbar',
   'backups.note.detached': 'Nicht eingehängt, wird nicht automatisch gesichert',

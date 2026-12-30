@@ -20,11 +20,11 @@
  *   critical = down or data at risk now; warning = becomes critical if nobody
  *   acts; info (hint) = worth knowing.
  */
-import { IssueSeverity } from '../../../checks/types';
+import { ageText, IssueSeverity } from '../../../checks/types';
 import { t, Text } from '../../../i18n/text';
 import type { AcceptKey } from '../../security/accept-annotation';
 
-export type Area = 'etcd' | 'nodes' | 'kubernetes' | 'dns' | 'prometheus';
+export type Area = 'etcd' | 'nodes' | 'kubernetes' | 'dns' | 'databases' | 'prometheus';
 
 export interface Finding {
   /** The `by` labels of the series. */
@@ -158,6 +158,14 @@ const FS_NOT_ROOT = `${FS},mountpoint!="/"`;
 const API = 'verb!~"WATCH|CONNECT"';
 const apiErrorShare = (window: string) =>
   `sum(rate(apiserver_request_total{code=~"5..",${API}}[${window}])) / sum(rate(apiserver_request_total{${API}}[${window}]))`;
+
+/** CloudNativePG: how long finished WAL has to wait, three times its default `archive_timeout` of 5 minutes. */
+export const ARCHIVE_LAG_MINUTES = 15;
+/** So many segments that wait all that time while others still arrive: 1 GiB at the default size of 16 MiB. */
+export const ARCHIVE_BACKLOG_SEGMENTS = 64;
+/** No segment arrived for the whole window; CNPG reports -1 when none ever did. */
+const archiveStalled = (seconds: number) => seconds < 0 || seconds > ARCHIVE_LAG_MINUTES * 60;
+const WAL_WAITING = 'cnpg_collector_pg_wal_archive_status{value="ready"}';
 
 export const PROM_RULES: readonly PromRule[] = [
   // ---------------- etcd (etcd-mixin) ----------------
@@ -763,6 +771,53 @@ export const PROM_RULES: readonly PromRule[] = [
       title: t('std.dnsForwardBroken.title'),
       cause: t('std.dnsForwardBroken.cause'),
     }),
+  },
+
+  // ---------------- databases (CloudNativePG) ----------------
+  {
+    // LastFailedArchiveTime (CNPG's sample rules): last_failed_time - last_archived_time > 1 for 1m, warning. That one
+    // fires on a single failed attempt and never when an upload hangs, so this looks at the WAL that waits instead.
+    // Not at the time since the last segment alone: an idle database finishes none (`archive_timeout` only closes one
+    // with something in it), so that time grows for hours without any fault. The time is only exported by an instance
+    // that archives, the minimum leaves out what is archived between two scrapes, and the offset leaves out an
+    // instance that has not run for the whole window.
+    key: 'cnpg-archive-lag',
+    area: 'databases',
+    alerts: ['LastFailedArchiveTime'],
+    needs: ['cnpg_pg_stat_archiver_seconds_since_last_archival', 'cnpg_collector_pg_wal_archive_status'],
+    absent: t('std.absent.cnpg'),
+    query: 'max by (namespace, pod) (cnpg_pg_stat_archiver_seconds_since_last_archival)',
+    extra: {
+      waiting: `max by (namespace, pod) (min_over_time(${WAL_WAITING}[${ARCHIVE_LAG_MINUTES}m]) and ${WAL_WAITING} offset ${ARCHIVE_LAG_MINUTES}m)`,
+      growth: `max by (namespace, pod) (${WAL_WAITING} - ${WAL_WAITING} offset ${ARCHIVE_LAG_MINUTES}m)`,
+    },
+    by: ['namespace', 'pod'],
+    judge: (f) => {
+      const waiting = f.extra.waiting ?? 0;
+      // A backlog that gets smaller is being worked off after an outage.
+      const growing = (f.extra.growth ?? -1) >= 0;
+      return waiting >= 1 && (archiveStalled(f.value) || (waiting >= ARCHIVE_BACKLOG_SEGMENTS && growing))
+        ? 'warning'
+        : null;
+    },
+    describe: (f, n) => {
+      const w = n.workload(f.labels);
+      if (!w) {
+        return null;
+      }
+      const waiting = f.extra.waiting ?? 0;
+      const cluster = `${w.namespace}/${w.name}`;
+      return {
+        where: cluster,
+        title: t('std.cnpgArchiveLag.title', { cluster }),
+        cause: !archiveStalled(f.value)
+          ? t('std.cnpgArchiveLag.backlog', { n: waiting, minutes: ARCHIVE_LAG_MINUTES })
+          : f.value < 0
+            ? t('std.cnpgArchiveLag.never', { n: waiting, minutes: ARCHIVE_LAG_MINUTES })
+            : t('std.cnpgArchiveLag.stalled', { n: waiting, age: ageText(f.value * 1000) }),
+        explain: t('std.cnpgArchiveLag.explain'),
+      };
+    },
   },
 
   // ---------------- Prometheus (prometheus-mixin) ----------------

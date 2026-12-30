@@ -83,6 +83,11 @@ export const en = {
   'etcdSnapshots.failed.title': 'Last etcd snapshot failed',
   'etcdSnapshots.failed.cause': (p) => `${p.node ?? ''} ${p.location}: ${p.message ?? 'error'}`.trim(),
   'etcdSnapshots.local': '(local)',
+  'etcdSnapshots.onlyLocal.title': 'etcd snapshots exist only on the nodes',
+  'etcdSnapshots.onlyLocal.cause':
+    'No snapshot is in S3. If the nodes are lost, the snapshots go with them and the cluster cannot be restored. Set up etcd-s3 in the RKE2 or k3s configuration. Kubernanny cannot see copies you make elsewhere yourself.',
+  'etcdSnapshots.onlyLocal.failedUpload': (p) =>
+    `No usable snapshot is in S3, uploading fails: ${p.message ?? 'error'}. If the nodes are lost, the snapshots go with them.`,
   'etcdSnapshots.age.title': (p) => `Last valid etcd snapshot was ${p.age} ago`,
   'etcdSnapshots.noValid.title': 'No valid etcd snapshot',
   'etcdSnapshots.age.cause':
@@ -894,7 +899,7 @@ export const en = {
   'explain.nodeClocks':
     "How far each node's clock is off its time source, from node-exporter via Prometheus. Warning above 0.5 s, critical above 5 s; also a warning when the kernel has reported the clock as not synchronised for 5 minutes.",
   'explain.etcd':
-    'Checks the etcd pods in kube-system: a member down is a warning, lost quorum is critical. On RKE2 and k3s also the etcd snapshots: none, failed, or older than 26 h.',
+    'Checks the etcd pods in kube-system: a member down is a warning, lost quorum is critical. On RKE2 and k3s also the etcd snapshots: none, failed, older than 26 h, or only on the nodes and not in S3.',
   'explain.apiserver':
     'Reads the certificate the API server presents on connect. Expiring within 30 days is a warning, within 7 days critical. The scheduler and the controller manager each renew a lease in kube-system every few seconds; when that stops for 5 minutes and nothing gets done either, it is critical. Also APIs of other components that do not answer for 5 minutes, and namespaces being deleted for more than 15.',
   'explain.kubernetesSupport':
@@ -1106,6 +1111,7 @@ export const en = {
   'backups.note.none': 'No successful backup yet',
   'backups.note.overdue': (p) => `Older than ${p.hours} h`,
   'backups.note.archiving': 'WAL archiving is failing',
+  'backups.note.onlyLocal': 'Only on the nodes, no copy in S3',
   'backups.note.lastFailed': 'The last run failed',
   'backups.note.targetUnreachable': 'Backup target unreachable',
   'backups.note.detached': 'Not attached, not backed up automatically',

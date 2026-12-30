@@ -1,3 +1,4 @@
+import { hibernated } from '../../../checks/cnpg.check';
 import { Issue, IssueSeverity } from '../../../checks/types';
 import { raw, t, Text } from '../../../i18n/text';
 import { cpuMilli, Inventory } from '../../../inventory/inventory';
@@ -237,6 +238,7 @@ const AREA: Record<Area, Text> = {
   nodes: t('std.area.nodes'),
   kubernetes: t('std.area.kubernetes'),
   dns: t('std.area.dns'),
+  databases: t('std.area.databases'),
   prometheus: t('std.area.prometheus'),
 };
 
@@ -322,7 +324,20 @@ export class StandardAlertsCheck extends CoreCheck {
     const cordoned = new Set(ctx.inv.nodes.filter((n) => n.spec?.unschedulable).map((n) => n.metadata.name));
     const flapping = (i: Issue) =>
       i.id.startsWith(`${ID}/node-flapping/`) && cordoned.has(i.id.slice(`${ID}/node-flapping/`.length));
-    const issues = [...local.flatMap((l) => l.issues), ...prom.issues.filter((i) => !flapping(i))];
+    // Archiving that fails is the CloudNativePG module's (critical), a hibernated cluster archives nothing.
+    const reported = new Set(
+      (ctx.data.cnpgClusters ?? [])
+        .filter(
+          (c) =>
+            hibernated(c) ||
+            c.status?.conditions?.some((x) => x.type === 'ContinuousArchiving' && x.status === 'False'),
+        )
+        .map((c) => `${ID}/cnpg-archive-lag/${c.metadata.namespace ?? 'default'}/${c.metadata.name}`),
+    );
+    const issues = [
+      ...local.flatMap((l) => l.issues),
+      ...prom.issues.filter((i) => !flapping(i) && !reported.has(i.id)),
+    ];
     recordAlertMatches(ctx.data, [...local.flatMap((l) => l.matches), ...prom.matches]);
 
     const checked = prom.states.filter((s) => s.state === 'checked').length;

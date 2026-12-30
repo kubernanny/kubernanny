@@ -53,6 +53,7 @@ On RKE2 and k3s the module also reads the snapshots the distribution records as 
 |---|---|---|
 | `etcd/snapshots` | warning | no snapshot recorded at all |
 | `etcd/snapshot-failed` | warning | the newest snapshot has an error (node, local or S3, and the message) |
+| `etcd/snapshot-local` | warning | there are usable snapshots, and none of them is in S3: they are lost together with the nodes. Copies made in another way (a snapshot directory on NFS, a cron job) are not visible to Kubernanny; the issue can then only be silenced, for up to 7 days at a time |
 | `etcd/snapshot-age` | warning older than `BACKUP_MAX_AGE_HOURS` (26) *(config)*, critical older than twice that | age of the newest snapshot that is ready to use |
 
 Stats: members ready, WAL fsync p99 (warning tone over 10 ms), leader changes in the last hour (warning tone over 3), from Prometheus; snapshot count and age of the newest.
@@ -212,7 +213,7 @@ A component whose every workload has a fresh Trivy Operator report is left to Tr
 
 ### Standard alerts (`standard-alerts`)
 
-The generally valid alerts of the community rule sets, built in, so every cluster gets them without writing Prometheus rules: etcd-mixin, kubernetes-mixin, node-exporter mixin, coredns-mixin and the Prometheus mixin, as kube-prometheus-stack ships them. Code: `agent/src/modules/core/standard-alerts/` (`rules.ts` holds every query with the upstream rule it comes from).
+The generally valid alerts of the community rule sets, built in, so every cluster gets them without writing Prometheus rules: etcd-mixin, kubernetes-mixin, node-exporter mixin, coredns-mixin and the Prometheus mixin, as kube-prometheus-stack ships them, plus one for CloudNativePG. Code: `agent/src/modules/core/standard-alerts/` (`rules.ts` holds every query with the upstream rule it comes from).
 
 How the upstream rules are carried over:
 
@@ -286,6 +287,9 @@ Every upstream alert considered:
 | CoreDNSForwardHealthcheckBrokenCount | taken | `dns-forward-broken/cluster` | every upstream resolver marked down (10 min) | warning |
 | CoreDNSDown | covered | workloads of CoreDNS, `prometheus/down` | | |
 | CoreDNSForwardLatencyHigh, CoreDNSForwardErrorsHigh, CoreDNSForwardHealthcheckFailureCount | left out | | forwarded queries are part of the overall errors and latency; a single flaky upstream is not a fault | |
+| **CloudNativePG** (sample rules) | | | | |
+| LastFailedArchiveTime | taken, different condition | `cnpg-archive-lag/<ns>/<cluster>` | WAL segments wait (`cnpg_collector_pg_wal_archive_status{value="ready"}`, minimum over 15 min) and none was archived for 15 min or ever; or ≥ 64 wait (1 GiB at the default segment size) and not fewer than 15 min ago. Upstream fires on a single failed attempt and never on an upload that hangs. The time since the last archived segment alone would alarm on every idle database: without writes there is no segment to archive, and `archive_timeout` (5 min in CNPG) only closes one with something in it. With `archive_timeout: 0`, changes in an unfinished segment are therefore not noticed. Silent while `cnpg/<ns>/<cluster>/archiving` reports failed archiving. Needs a PodMonitor for the database clusters | warning |
+| LongRunningTransaction, BackendsWaiting, PGDatabaseXidAge, PGReplication, DatabaseDeadlockConflicts, ReplicaFailingReplication | left out | | not examined yet | |
 | **Prometheus mixin** | | | | |
 | PrometheusBadConfig | taken | `prometheus-config/<instance>` | last reload failed (10 min) | warning ↓ (keeps the old configuration) |
 | PrometheusRuleFailures | taken | `prometheus-rule-failures/<group>` | evaluation failures (15 min) | warning ↓ |
@@ -415,6 +419,8 @@ This follows Argo CD's code (the server's rollback handler and the controller's 
 | `cnpg/<ns>/<cluster>/backup` | critical | older than twice that | start a backup |
 
 A hibernated cluster (`cnpg.io/hibernation: "on"`) raises none of these: it was shut down on purpose, and its row says so.
+
+Archiving that has not failed but falls behind (an upload that hangs, a database that writes faster than it uploads) is the standard alert [`cnpg-archive-lag`](#standard-alerts-standard-alerts): it needs Prometheus, whose answers the CloudNativePG module does not use because its issues carry actions.
 
 Backup checks only run for clusters with `spec.backup` or a Barman plugin. Both ways work, per cluster: with CNPG's own S3 support (`barmanObjectStore`, removed in 1.32) the last backup is in the Cluster's status, with the barman-cloud plugin in `status.serverRecoveryWindow` of its `ObjectStore`; the newer one counts, so a cluster that moved to the plugin keeps its history. "Start a backup" uses the method of the cluster. Stats: clusters, instances ready, oldest last backup, per cluster ready instances and primary.
 

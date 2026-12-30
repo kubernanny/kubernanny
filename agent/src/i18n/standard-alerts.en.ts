@@ -2,6 +2,7 @@ import type { standardAlertsDe } from './standard-alerts.de';
 
 /** Texts of the standard alerts (`modules/core/standard-alerts`), spread into the English catalog. No em or en dashes. */
 const dec = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+const n1 = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 type Catalog = {
   [K in keyof typeof standardAlertsDe]: (typeof standardAlertsDe)[K] extends string
@@ -115,6 +116,16 @@ export const standardAlertsEn: Catalog = {
   'std.dnsForwardBroken.title': 'DNS: every upstream resolver counts as down',
   'std.dnsForwardBroken.cause':
     "CoreDNS' health checks reach none of the resolvers in the Corefile. External names then resolve only by chance. Check the nodes' network and firewall to the outside (port 53) and the resolvers themselves.",
+  'std.cnpgArchiveLag.title': (p) => `WAL archiving of ${p.cluster} is falling behind`,
+  'std.cnpgArchiveLag.stalled': (p) =>
+    `Nothing has reached the archive for ${p.age}, although ${n1(p.n, 'WAL segment is', 'WAL segments are')} waiting. If the database is lost now, everything since then is missing. Check the logs of the primary and whether the backup target is reachable.`,
+  'std.cnpgArchiveLag.never': (p) =>
+    `Nothing has ever reached the archive, although ${n1(p.n, 'WAL segment has', 'WAL segments have')} been waiting for ${p.minutes} min. Check the logs of the primary and whether the backup target is reachable.`,
+  'std.cnpgArchiveLag.backlog': (p) =>
+    `At least ${p.n} WAL segments have been waiting for ${p.minutes} min, and they are not getting fewer: the database writes faster than it uploads. If it is lost now, that part is missing. Raising maxParallel in the WAL configuration of the backup often helps.`,
+  'std.cnpgArchiveLag.explain':
+    'CloudNativePG puts every finished WAL segment into the backup archive, which is what lets you restore the database to any point in time. This warns when segments wait for 15 minutes and none arrives, or when at least 64 wait and they are not getting fewer. A database without writes produces no segments and so raises nothing. The source is the CloudNativePG metrics in your Prometheus.',
+
   'std.prometheusConfig.title': 'Prometheus cannot load its configuration',
   'std.prometheusConfig.cause':
     'The last reload failed; Prometheus keeps running on the previous configuration, and changes (new scrape targets, rules) do not apply. The Prometheus log names the error.',
@@ -144,12 +155,14 @@ export const standardAlertsEn: Catalog = {
   'std.reason.noPrometheus': 'needs Prometheus',
   'std.detail.notApplying': 'Does not apply here',
   'std.absent.raid': 'no software RAID (md) on the nodes',
+  'std.absent.cnpg': 'no CloudNativePG metrics (not installed, or no PodMonitor)',
   'std.absent.quota': 'no ResourceQuotas defined',
   'std.absent.kubeletCert': 'the kubelet does not report its certificates (e.g. RKE2, k3s)',
   'std.reason.notApplicable': 'no Alertmanager',
   'std.area.etcd': 'etcd',
   'std.area.nodes': 'Nodes',
   'std.area.kubernetes': 'Kubernetes',
+  'std.area.databases': 'Databases',
   'std.area.dns': 'DNS',
   'std.area.prometheus': 'Prometheus',
   'std.rule.fires': (p) => `fires (${p.n})`,
