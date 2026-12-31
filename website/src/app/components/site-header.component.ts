@@ -1,8 +1,27 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { SITE } from '../../site.config';
+import { HOME, langOf, otherLanguage } from '../core/language';
+import { LanguageService } from '../core/language.service';
 import { IconComponent } from './icon.component';
+
+const TEXTS = {
+  en: {
+    home: 'Kubernanny, home',
+    docs: 'Docs',
+    security: 'Security',
+    github: 'Kubernanny on GitHub',
+    install: 'Install',
+  },
+  de: {
+    home: 'Kubernanny, Startseite',
+    docs: 'Doku',
+    security: 'Sicherheit',
+    github: 'Kubernanny auf GitHub',
+    install: 'Installieren',
+  },
+};
 
 @Component({
   selector: 'kn-site-header',
@@ -11,21 +30,32 @@ import { IconComponent } from './icon.component';
   template: `
     <header class="bar">
       <div class="inner">
-        <a routerLink="/" class="brand" aria-label="Kubernanny, home">
+        <a [routerLink]="home()" class="brand" [attr.aria-label]="t().home">
           <img src="/favicon.svg" alt="" width="32" height="32" />
           <span>Kubernanny</span>
         </a>
         <nav aria-label="Main">
-          <a routerLink="/docs" routerLinkActive="active" ariaCurrentWhenActive="page">Docs</a>
-          <a routerLink="/docs/security" class="wide-only" routerLinkActive="active" ariaCurrentWhenActive="page"
-            >Security</a
-          >
+          <a routerLink="/docs" routerLinkActive="active" ariaCurrentWhenActive="page">{{ t().docs }}</a>
+          <a routerLink="/docs/security" class="wide-only" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+            t().security
+          }}</a>
           <a [href]="site.demoUrl" class="wide-only">Demo</a>
-          <a [href]="site.repoUrl" class="icon-link" aria-label="Kubernanny on GitHub">
+          <a [href]="site.repoUrl" class="icon-link" [class.gives-way]="other()" [attr.aria-label]="t().github">
             <kn-icon name="github" />
             <span class="wide-only">GitHub</span>
           </a>
-          <a routerLink="/" fragment="install" class="btn btn-small btn-primary">Install</a>
+          @if (other(); as other) {
+            <a
+              [routerLink]="other.route"
+              [attr.hreflang]="other.lang"
+              [attr.lang]="other.lang"
+              [attr.aria-label]="other.label"
+            >
+              <span class="wide-only">{{ other.label }}</span>
+              <span class="narrow-only">{{ other.lang.toUpperCase() }}</span>
+            </a>
+          }
+          <a [routerLink]="home()" fragment="install" class="btn btn-small btn-primary">{{ t().install }}</a>
         </nav>
       </div>
     </header>
@@ -89,7 +119,27 @@ import { IconComponent } from './icon.component';
     .btn-small {
       margin-left: 6px;
     }
+    .narrow-only {
+      display: none;
+    }
+    /* On a phone the bar has no room for this next to the language; the footer has it too. */
+    @media (max-width: 479px) {
+      nav a.gives-way:not(.btn) {
+        display: none;
+      }
+      nav a:not(.btn) {
+        padding: 8px 6px;
+      }
+    }
+    @media (max-width: 379px) {
+      .brand span {
+        display: none;
+      }
+    }
     @media (max-width: 719px) {
+      .narrow-only {
+        display: inline;
+      }
       .wide-only {
         display: none !important;
       }
@@ -97,5 +147,9 @@ import { IconComponent } from './icon.component';
   `,
 })
 export class SiteHeaderComponent {
+  private readonly language = inject(LanguageService);
   protected readonly site = SITE;
+  protected readonly t = computed(() => TEXTS[langOf(this.language.url())]);
+  protected readonly home = computed(() => HOME[langOf(this.language.url())]);
+  protected readonly other = computed(() => otherLanguage(this.language.url()));
 }

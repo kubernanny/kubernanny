@@ -27,6 +27,12 @@ export const SCREENSHOTS = {
     PHONE,
     '41-light-overview.png',
   ),
+  /** The same screen on a German phone. */
+  heroPhoneDe: shot(
+    '71-de-overview.png',
+    'Kubernanny auf dem Handy: das Auge leuchtet rot, darunter die Zahl der Ausfälle und Warnungen und das erste Problem mit Logs und Neustart',
+    PHONE,
+  ),
   clusters: shot(
     '04-clusters.png',
     'Three clusters side by side, each with its light in the nanny eye: red, amber and green',

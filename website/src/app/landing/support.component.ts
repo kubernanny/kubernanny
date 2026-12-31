@@ -1,7 +1,35 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import { SITE } from '../../site.config';
 import { IconComponent } from '../components/icon.component';
+import type { Lang } from '../core/language';
+
+const TEXTS = {
+  en: {
+    demoTitle: 'See it on a cluster that is on fire.',
+    demoText:
+      'The live demo runs Kubernanny against its built-in demo clusters: outages, warnings, the lot. Nothing to install, nothing to break.',
+    demo: 'Try the demo',
+    eyebrow: 'Support',
+    title: 'Free. Kept going by the people who use it.',
+    text: 'No pro tier, no paywalled checks, no ads. If Kubernanny saved you a night, chip in for the developer accounts, the domain and the time it takes to add the next integration.',
+    sponsor: 'Sponsor on GitHub',
+    coffee: 'Buy me a coffee',
+    star: 'Star on GitHub',
+  },
+  de: {
+    demoTitle: 'Schau es dir an einem Cluster an, der brennt.',
+    demoText:
+      'Die Live-Demo zeigt Kubernanny an erfundenen Clustern: mit Ausfällen, Warnungen und allem, was dazugehört. Nichts zu installieren, und kaputt machen kannst du auch nichts.',
+    demo: 'Demo ansehen',
+    eyebrow: 'Unterstützen',
+    title: 'Kostenlos. Getragen von denen, die es nutzen.',
+    text: 'Keine Pro-Version, keine Prüfungen hinter einer Bezahlschranke, keine Werbung. Wenn Kubernanny dir eine Nacht gerettet hat, gib etwas dazu: für die Entwicklerkonten, die Domain und die Zeit für die nächste Integration.',
+    sponsor: 'Auf GitHub sponsern',
+    coffee: 'Kaffee spendieren',
+    star: 'Stern auf GitHub',
+  },
+};
 
 @Component({
   selector: 'kn-support',
@@ -11,15 +39,12 @@ import { IconComponent } from '../components/icon.component';
     <section class="container demo" aria-labelledby="demo-title">
       <div class="demo-card">
         <div>
-          <h2 id="demo-title">See it on a cluster that is on fire.</h2>
-          <p>
-            The live demo runs Kubernanny against its built-in demo clusters: outages, warnings, the lot. Nothing to
-            install, nothing to break.
-          </p>
+          <h2 id="demo-title">{{ t().demoTitle }}</h2>
+          <p>{{ t().demoText }}</p>
         </div>
         <a class="btn btn-primary" [href]="vm.demoUrl">
           <kn-icon name="play" />
-          Try the demo
+          {{ t().demo }}
         </a>
       </div>
     </section>
@@ -27,25 +52,22 @@ import { IconComponent } from '../components/icon.component';
     <section id="support" class="container support" aria-labelledby="support-title">
       <div class="support-card">
         <div class="text">
-          <p class="eyebrow"><kn-icon name="heart" />Support</p>
-          <h2 id="support-title">Free. Kept going by the people who use it.</h2>
-          <p>
-            No pro tier, no paywalled checks, no ads. If Kubernanny saved you a night, chip in for the developer
-            accounts, the domain and the time it takes to add the next integration.
-          </p>
+          <p class="eyebrow"><kn-icon name="heart" />{{ t().eyebrow }}</p>
+          <h2 id="support-title">{{ t().title }}</h2>
+          <p>{{ t().text }}</p>
         </div>
         <div class="buttons">
           <a class="btn btn-primary" [href]="vm.sponsorsUrl">
             <kn-icon name="heart" />
-            Sponsor on GitHub
+            {{ t().sponsor }}
           </a>
           <a class="btn btn-ghost" [href]="vm.kofiUrl">
             <kn-icon name="coffee" />
-            Buy me a coffee
+            {{ t().coffee }}
           </a>
           <a class="btn btn-ghost" [href]="vm.repoUrl">
             <kn-icon name="star" />
-            Star on GitHub
+            {{ t().star }}
           </a>
         </div>
       </div>
@@ -138,6 +160,8 @@ import { IconComponent } from '../components/icon.component';
   `,
 })
 export class SupportComponent {
+  readonly lang = input<Lang>('en');
+  protected readonly t = computed(() => TEXTS[this.lang()]);
   protected readonly vm = {
     demoUrl: SITE.demoUrl,
     sponsorsUrl: SITE.sponsorsUrl,

@@ -1,18 +1,39 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 
 import { copyText } from '../core/clipboard';
+import type { Lang } from '../core/language';
 import { IconComponent } from './icon.component';
+
+const TEXTS = {
+  en: {
+    copy: 'Copy',
+    copied: 'Copied',
+    done: 'Copied to the clipboard',
+    copyWhat: (what: string) => `Copy ${what}`,
+  },
+  de: {
+    copy: 'Kopieren',
+    copied: 'Kopiert',
+    done: 'In die Zwischenablage kopiert',
+    copyWhat: (what: string) => `${what} kopieren`,
+  },
+};
 
 @Component({
   selector: 'kn-copy-button',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [IconComponent],
   template: `
-    <button type="button" class="copy" (click)="copy()" [attr.aria-label]="copied() ? 'Copied' : 'Copy ' + what()">
+    <button
+      type="button"
+      class="copy"
+      (click)="copy()"
+      [attr.aria-label]="copied() ? t().copied : t().copyWhat(what())"
+    >
       <kn-icon [name]="copied() ? 'check' : 'copy'" />
-      <span class="label" aria-hidden="true">{{ copied() ? 'Copied' : 'Copy' }}</span>
+      <span class="label" aria-hidden="true">{{ copied() ? t().copied : t().copy }}</span>
     </button>
-    <span class="visually-hidden" aria-live="polite">{{ copied() ? 'Copied to the clipboard' : '' }}</span>
+    <span class="visually-hidden" aria-live="polite">{{ copied() ? t().done : '' }}</span>
   `,
   styles: `
     :host {
@@ -44,6 +65,8 @@ export class CopyButtonComponent {
   readonly text = input.required<string>();
   /** What is copied, for the screen reader label ("Copy the install command"). */
   readonly what = input('the command');
+  readonly lang = input<Lang>('en');
+  protected readonly t = computed(() => TEXTS[this.lang()]);
   protected readonly copied = signal(false);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
