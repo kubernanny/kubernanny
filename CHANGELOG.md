@@ -2,6 +2,18 @@
 
 Agent, chart and relay. The apps in the App Store and on Google Play have their own release notes (`fastlane/release-notes/`).
 
+## [0.12.0](https://github.com/kubernanny/kubernanny/compare/v0.11.1...v0.12.0) (2026-12-31)
+
+
+### Added
+
+* **agent:** warn when etcd snapshots exist only on the nodes and when WAL archiving falls behind ([d47ef8d](https://github.com/kubernanny/kubernanny/commit/d47ef8d72aceffd2def2f0951a3450e7517237f5))
+
+
+### Fixed
+
+* **app:** answer Apple's encryption question in the build ([1bb99f2](https://github.com/kubernanny/kubernanny/commit/1bb99f26cf8874edbca0639f09b4cb75b150d2d2))
+
 ## [0.11.1](https://github.com/kubernanny/kubernanny/compare/v0.11.0...v0.11.1) (2026-12-27)
 
 
