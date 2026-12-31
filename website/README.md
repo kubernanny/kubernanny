@@ -50,7 +50,7 @@ scripts/serve.ts       local static server with Cloudflare Pages' routing
 scripts/*.mjs          screenshots, brand images
 src/site.config.ts     names, links, install commands, the imprint data
 src/app/pages/         routes (Analog file routing); docs.page.ts is the docs layout
-src/app/landing/       sections of the landing page; screenshots.ts lists every screenshot used
+src/app/landing/       sections of the landing page (English on /, a shorter German one on /de: `lang` input, texts per language in the component); screenshots.ts lists every screenshot used
 src/app/components/    header, footer, icon, the nanny with the animated eye, doc view
 src/styles.css         tokens from the app (docs/DESIGN.md), dark by default, light via prefers-color-scheme
 src/styles/prose.css   rendered markdown

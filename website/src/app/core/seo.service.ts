@@ -2,14 +2,19 @@ import { DOCUMENT, inject, Injectable } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 
 import { SITE } from '../../site.config';
+import { HOME, type Lang } from './language';
 
 export interface PageMeta {
   /** Page title without the site name; omit for the home page. */
   title?: string;
+  /** The whole title, for a landing page that does not use the site's. */
+  fullTitle?: string;
   description: string;
   /** Route of the page, e.g. `/docs/protocol`. */
   path: string;
   noindex?: boolean;
+  /** Language of the page; English when omitted. */
+  lang?: Lang;
   type?: 'website' | 'article';
   /** Structured data (schema.org) for the page, written as one JSON-LD block. */
   jsonLd?: Record<string, unknown>;
@@ -23,7 +28,8 @@ export class SeoService {
   private readonly document = inject(DOCUMENT);
 
   set(page: PageMeta): void {
-    const fullTitle = page.title ? `${page.title} · ${SITE.name}` : SITE.title;
+    const fullTitle = page.fullTitle ?? (page.title ? `${page.title} · ${SITE.name}` : SITE.title);
+    const lang = page.lang ?? 'en';
     const url = SITE.url + (page.path === '/' ? '/' : page.path);
     const image = SITE.url + SITE.ogImage;
 
@@ -32,6 +38,7 @@ export class SeoService {
       ['description', page.description, 'name'],
       ['robots', page.noindex ? 'noindex' : 'index, follow', 'name'],
       ['og:type', page.type ?? 'website', 'property'],
+      ['og:locale', lang === 'de' ? 'de_DE' : 'en_US', 'property'],
       ['og:site_name', SITE.name, 'property'],
       ['og:title', fullTitle, 'property'],
       ['og:description', page.description, 'property'],
@@ -48,7 +55,9 @@ export class SeoService {
     for (const [key, content, attr] of tags) {
       this.meta.updateTag({ [attr]: key, content }, `${attr}="${key}"`);
     }
+    this.document.documentElement.lang = lang;
     this.canonical(url);
+    this.alternates(page.path);
     this.structuredData(page.jsonLd);
   }
 
@@ -68,6 +77,22 @@ export class SeoService {
     }
     // `<` escaped, so no text in the data can close the script element.
     script.textContent = JSON.stringify(data).replace(/</g, '\\u003c');
+  }
+
+  /** Tells search engines that the landing page exists in both languages. */
+  private alternates(path: string): void {
+    const head = this.document.head;
+    head.querySelectorAll('link[rel="alternate"][hreflang]').forEach((link) => link.remove());
+    if (path !== HOME.en && path !== HOME.de) {
+      return;
+    }
+    for (const [hreflang, route] of [...Object.entries(HOME), ['x-default', HOME.en] as const]) {
+      const link = this.document.createElement('link');
+      link.setAttribute('rel', 'alternate');
+      link.setAttribute('hreflang', hreflang);
+      link.setAttribute('href', SITE.url + route);
+      head.appendChild(link);
+    }
   }
 
   private canonical(url: string): void {

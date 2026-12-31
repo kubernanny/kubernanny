@@ -1,7 +1,56 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { SITE } from '../../site.config';
+import { HOME, langOf } from '../core/language';
+import { LanguageService } from '../core/language.service';
+
+const TEXTS = {
+  en: {
+    pitch: SITE.pitch,
+    fine: `Open source under ${SITE.licence}. No account, no telemetry, no backend of ours.`,
+    by: 'A project by',
+    product: 'Product',
+    install: 'Install',
+    demo: 'Live demo',
+    components: 'Components',
+    docs: 'Docs',
+    configuration: 'Configuration',
+    checks: 'Checks',
+    protocol: 'Protocol',
+    security: 'Security model',
+    project: 'Project',
+    sponsor: 'Sponsor',
+    contributing: 'Contributing',
+    vulnerability: 'Report a vulnerability',
+    legal: 'Legal',
+    imprint: 'Imprint',
+    privacy: 'Privacy',
+    licence: 'Licence',
+  },
+  de: {
+    pitch: 'Die Nanny für deinen Cluster: eine Ampel, und nur, was kaputt ist, mit Ursache und Lösung.',
+    fine: `Open Source unter ${SITE.licence}. Kein Konto, keine Telemetrie, kein Backend von uns.`,
+    by: 'Ein Projekt von',
+    product: 'Produkt',
+    install: 'Installieren',
+    demo: 'Live-Demo',
+    components: 'Komponenten',
+    docs: 'Doku (englisch)',
+    configuration: 'Konfiguration',
+    checks: 'Prüfungen',
+    protocol: 'Protokoll',
+    security: 'Sicherheitsmodell',
+    project: 'Projekt',
+    sponsor: 'Sponsern',
+    contributing: 'Mitmachen',
+    vulnerability: 'Sicherheitslücke melden',
+    legal: 'Rechtliches',
+    imprint: 'Impressum',
+    privacy: 'Datenschutz',
+    licence: 'Lizenz',
+  },
+};
 
 @Component({
   selector: 'kn-site-footer',
@@ -11,53 +60,79 @@ import { SITE } from '../../site.config';
     <footer>
       <div class="inner">
         <div class="about">
-          <a routerLink="/" class="brand">
+          <a [routerLink]="home()" class="brand">
             <img src="/favicon.svg" alt="" width="28" height="28" loading="lazy" />
             <span>Kubernanny</span>
           </a>
-          <p>{{ site.pitch }}</p>
-          <p class="fine">Open source under {{ site.licence }}. No account, no telemetry, no backend of ours.</p>
+          <p>{{ t().pitch }}</p>
+          <p class="fine">{{ t().fine }}</p>
           <p class="fine">
-            A project by <a [href]="site.author.url">{{ site.author.name }}</a> (<a [href]="site.author.github"
+            {{ t().by }} <a [href]="site.author.url">{{ site.author.name }}</a> (<a [href]="site.author.github"
               >GitHub</a
             >).
           </p>
         </div>
         <nav aria-label="Footer">
           <div>
-            <h2>Product</h2>
+            <h2>{{ t().product }}</h2>
             <ul>
-              <li><a routerLink="/" fragment="install">Install</a></li>
-              <li><a [href]="site.demoUrl">Live demo</a></li>
-              <li><a routerLink="/docs/components">Components</a></li>
+              <li>
+                <a [routerLink]="home()" fragment="install">{{ t().install }}</a>
+              </li>
+              <li>
+                <a [href]="site.demoUrl">{{ t().demo }}</a>
+              </li>
+              <li>
+                <a routerLink="/docs/components">{{ t().components }}</a>
+              </li>
               <li><a routerLink="/docs/roadmap">Roadmap</a></li>
             </ul>
           </div>
           <div>
-            <h2>Docs</h2>
+            <h2>{{ t().docs }}</h2>
             <ul>
-              <li><a routerLink="/docs/configuration">Configuration</a></li>
-              <li><a routerLink="/docs/checks">Checks</a></li>
-              <li><a routerLink="/docs/protocol">Protocol</a></li>
-              <li><a routerLink="/docs/security">Security model</a></li>
+              <li>
+                <a routerLink="/docs/configuration">{{ t().configuration }}</a>
+              </li>
+              <li>
+                <a routerLink="/docs/checks">{{ t().checks }}</a>
+              </li>
+              <li>
+                <a routerLink="/docs/protocol">{{ t().protocol }}</a>
+              </li>
+              <li>
+                <a routerLink="/docs/security">{{ t().security }}</a>
+              </li>
             </ul>
           </div>
           <div>
-            <h2>Project</h2>
+            <h2>{{ t().project }}</h2>
             <ul>
               <li><a [href]="site.repoUrl">GitHub</a></li>
-              <li><a [href]="site.sponsorsUrl">Sponsor</a></li>
+              <li>
+                <a [href]="site.sponsorsUrl">{{ t().sponsor }}</a>
+              </li>
               <li><a [href]="site.kofiUrl">Ko-fi</a></li>
-              <li><a [href]="site.repoUrl + '/blob/main/CONTRIBUTING.md'">Contributing</a></li>
-              <li><a [href]="site.repoUrl + '/blob/main/SECURITY.md'">Report a vulnerability</a></li>
+              <li>
+                <a [href]="site.repoUrl + '/blob/main/CONTRIBUTING.md'">{{ t().contributing }}</a>
+              </li>
+              <li>
+                <a [href]="site.repoUrl + '/blob/main/SECURITY.md'">{{ t().vulnerability }}</a>
+              </li>
             </ul>
           </div>
           <div>
-            <h2>Legal</h2>
+            <h2>{{ t().legal }}</h2>
             <ul>
-              <li><a routerLink="/imprint">Imprint</a></li>
-              <li><a routerLink="/privacy">Privacy</a></li>
-              <li><a [href]="site.repoUrl + '/blob/main/LICENSE'">Licence</a></li>
+              <li>
+                <a routerLink="/imprint">{{ t().imprint }}</a>
+              </li>
+              <li>
+                <a routerLink="/privacy">{{ t().privacy }}</a>
+              </li>
+              <li>
+                <a [href]="site.repoUrl + '/blob/main/LICENSE'">{{ t().licence }}</a>
+              </li>
             </ul>
           </div>
         </nav>
@@ -146,5 +221,8 @@ import { SITE } from '../../site.config';
   `,
 })
 export class SiteFooterComponent {
+  private readonly language = inject(LanguageService);
   protected readonly site = SITE;
+  protected readonly t = computed(() => TEXTS[langOf(this.language.url())]);
+  protected readonly home = computed(() => HOME[langOf(this.language.url())]);
 }
